@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="CrossCheck — a short SI supervision game. Would you catch your SI assistant's mistake?">
-<title>CrossCheck — Would you catch your SI assistant’s mistake?</title>
+<title>CrossCheck</title>
 <link rel="icon" type="image/svg+xml" href="assets/checky-mark.svg">
 <link rel="stylesheet" href="css/styles.css">
 </head>
@@ -62,8 +62,6 @@
     <symbol id="i-tools" viewBox="0 0 24 24"><path d="M4 7h8M16 7h4M4 17h4M12 17h8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="14" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
   </defs>
 </svg>
-<div class="aurora" aria-hidden="true"></div>
-
 <header class="topbar">
   <div class="container tbar">
     <button class="brand" onclick="go('landing')" title="Back to title screen">
@@ -78,6 +76,26 @@
     <div class="tright">
       <button class="tlink levelbtn" id="level-btn" onclick="openLevel('topbar')" hidden></button>
       <button class="tlink themebtn" id="theme-btn" onclick="toggleTheme()"></button>
+      <div class="devwrap">
+        <button class="tlink devbtn" id="dev-btn" onclick="toggleDevMenu(event)" aria-haspopup="true" aria-expanded="false" title="Dev options"><svg class="ic" aria-hidden="true"><use href="#i-gear"></use></svg> Dev</button>
+        <div class="devmenu" id="dev-menu" hidden onclick="event.stopPropagation()">
+          <div class="devhead"><span>Dev options</span><span class="devclient" id="dev-client">Desktop</span></div>
+          <button class="devrow" id="dev-mp-row" type="button" onclick="toggleMobilePreview()">
+            <span class="devic"><svg class="ic" aria-hidden="true"><use href="#i-phone"></use></svg></span>
+            <span class="devtx"><b>Mobile preview</b><small>Phone frame · pick size in preview</small></span>
+            <span class="switch" id="sw-mp"></span>
+          </button>
+          <button class="devrow" type="button" onclick="toggleSound()">
+            <span class="devic"><svg class="ic" aria-hidden="true"><use href="#i-volume"></use></svg></span>
+            <span class="devtx"><b>Sound effects</b><small>Synthesized · on by default</small></span>
+            <span class="switch" id="sw-sound"></span>
+          </button>
+          <div class="devsep"></div>
+          <div class="devnote" id="dev-mp-note" hidden>Mobile preview is hidden on phones — you’re already viewing the mobile UI.</div>
+          <button class="devrow slim" type="button" onclick="devReplayTraining()"><svg class="ic" aria-hidden="true"><use href="#i-refresh"></use></svg> Replay training</button>
+          <button class="devrow slim" type="button" onclick="devReset()"><svg class="ic" aria-hidden="true"><use href="#i-trash"></use></svg> Clear saved progress</button>
+        </div>
+      </div>
     </div>
   </div>
 </header>
@@ -85,6 +103,7 @@
 <main id="app" class="container"></main>
 <div id="modal-root"></div>
 <div id="tour-root"></div>
+<div id="mp-root" class="mp-root" hidden></div>
 <noscript><p style="padding:24px">This game needs JavaScript enabled.</p></noscript>
 
 <script src="js/config.js"></script>

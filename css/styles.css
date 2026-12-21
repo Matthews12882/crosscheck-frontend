@@ -86,7 +86,7 @@ h1,h2,h3{font-family:var(--display);font-weight:700;letter-spacing:-.02em;line-h
 button{font-family:inherit}
 h1,h2,h3{font-family:var(--display);font-weight:900;letter-spacing:-.025em;line-height:1.05;margin:0}
 p{margin:0 0 12px}
-.container{max-width:1480px;margin:0 auto;padding:0 clamp(22px,3vw,40px)}
+.container{max-width:1640px;margin:0 auto;padding:0 clamp(22px,3vw,48px)}
 main.container{padding-top:30px;padding-bottom:86px;position:relative;z-index:1}
 
 /* ---------- top bar ---------- */
@@ -1825,20 +1825,20 @@ html[data-theme="dark"] .tiles .tile:nth-child(4) .v{color:#C3B2F5}
    ===================================================================== */
 [hidden]{display:none!important}
 
-/* landing: centered hook question + prominent Start button */
-.hero.hero-center{display:flex;flex-direction:column;align-items:center;text-align:center;gap:0;padding:clamp(18px,3vh,34px) 0 clamp(24px,4vh,38px)}
-.hero-center .hero-copy{display:flex;flex-direction:column;align-items:center;max-width:880px}
-.hero-center .hero-eyebrow{margin-bottom:16px}
-.hero-center h1{font-size:clamp(38px,5.2vw,68px);line-height:1.02;margin:0 0 16px;max-width:920px}
-.hero-center .hero-sub{max-width:670px;font-size:clamp(15.5px,1.15vw,18px);margin:0 0 22px}
-.hero-center .hero-cta{display:flex;flex-direction:column;align-items:center;gap:9px;margin-bottom:15px}
-.hero-start{font-size:20px!important;padding:18px 46px!important;border-radius:18px!important;min-width:250px;letter-spacing:-.01em;box-shadow:0 5px 0 #3344B4,0 18px 36px -14px rgba(79,99,224,.65)!important}
+/* landing: side-by-side hook question + animation */
+.hero.hero-center{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);align-items:center;text-align:left;gap:clamp(32px,4vw,64px);padding:clamp(26px,5vh,56px) 0 clamp(36px,6vh,64px)}
+.hero-center .hero-copy{display:flex;flex-direction:column;align-items:flex-start;max-width:none}
+.hero-center .hero-eyebrow{margin-bottom:20px;font-size:12.5px}
+.hero-center h1{font-size:clamp(44px,4.5vw,76px);line-height:1.02;margin:0 0 20px;max-width:none}
+.hero-center .hero-sub{max-width:620px;font-size:clamp(17px,1.2vw,20px);line-height:1.55;margin:0 0 26px}
+.hero-center .hero-cta{display:flex;flex-direction:row;align-items:center;gap:14px;margin-bottom:22px}
+.hero-start{font-size:21px!important;padding:18px 44px!important;border-radius:18px!important;min-width:250px;letter-spacing:-.01em;box-shadow:0 5px 0 #3344B4,0 18px 36px -14px rgba(79,99,224,.65)!important}
 .hero-start .ic{width:20px!important;height:20px!important}
 .hero-start:hover{transform:translateY(-2px)}
-.hero-how{background:transparent!important;border:0!important;color:var(--pt2)!important;box-shadow:none!important;font-size:14px;padding:6px 10px!important;text-decoration:underline;text-underline-offset:3px}
+.hero-how{background:transparent!important;border:0!important;color:var(--pt2)!important;box-shadow:none!important;font-size:15px;padding:6px 10px!important;text-decoration:underline;text-underline-offset:3px}
 .hero-how:hover{color:var(--pt)!important;transform:none!important;box-shadow:none!important}
-.hero-center .hero-meta{justify-content:center}
-.hero-center .hero-art{margin:clamp(16px,3vh,28px) auto 0;min-height:clamp(320px,36vh,380px);width:min(540px,100%);max-width:540px;justify-self:auto}
+.hero-center .hero-meta{justify-content:flex-start;font-size:13.5px;gap:10px 20px}
+.hero-center .hero-art{margin:0 0 28px;min-height:clamp(420px,52vh,500px);width:100%;max-width:600px;justify-self:end}
 .loopgrid{grid-template-columns:repeat(3,1fr)}
 
 /* level select */
@@ -1936,7 +1936,17 @@ html[data-theme="dark"] .nextbar .nb-tx b{color:#EEF0F5}
 @media(max-width:1120px){.roundgrid{grid-template-columns:1fr 1fr}}
 @media(max-width:860px){.mission .mgrid2{grid-template-columns:minmax(0,1fr)}.mission .side .call-card{position:static}}
 @media(max-width:800px){.levelgrid{grid-template-columns:1fr;gap:10px}.levelcard{padding:16px;border-radius:18px}.levelcard h3{font-size:23px}}
-@media(max-width:980px){.loopgrid{grid-template-columns:1fr 1fr}}
+@media(max-width:980px){
+  .loopgrid{grid-template-columns:1fr 1fr}
+  .hero.hero-center{grid-template-columns:1fr;text-align:center;gap:22px;padding:clamp(18px,3vh,34px) 0 clamp(24px,4vh,38px)}
+  .hero-center .hero-copy{align-items:center;max-width:880px;margin:0 auto}
+  .hero-center .hero-eyebrow{margin-bottom:16px}
+  .hero-center h1{font-size:clamp(36px,5.2vw,58px);max-width:920px;margin-bottom:16px}
+  .hero-center .hero-sub{max-width:670px;font-size:clamp(15.5px,1.15vw,18px);margin:0 auto 22px}
+  .hero-center .hero-cta{flex-direction:column;align-items:center;gap:9px;margin-bottom:15px}
+  .hero-center .hero-meta{justify-content:center}
+  .hero-center .hero-art{margin:0 auto;min-height:350px;width:min(500px,100%);max-width:500px;justify-self:auto}
+}
 @media(max-width:640px){
   .hero.hero-center{padding:8px 0 20px}
   .hero-center .hero-eyebrow{margin-bottom:12px}
@@ -2022,4 +2032,289 @@ html[data-theme="dark"] .nextbar .nb-tx b{color:#EEF0F5}
   .mission .coach-card{padding:10px 12px}
   .mission .coach-top .coach-mascot{width:40px}
   .mission .coach-mascot .mascot{width:38px}
+}
+
+/* =====================================================================
+   UI/UX PASS (Dec 21) — larger, more readable desktop scale
+   ===================================================================== */
+@media(min-width:981px){
+  body{font-size:17px}
+  main.container{padding-top:34px;padding-bottom:96px}
+  main.container:has(.mission){padding-top:22px;padding-bottom:30px}
+  .tbar{min-height:72px;gap:18px;padding-top:12px;padding-bottom:12px}
+  .brand .logo#brand-logo{width:44px;height:44px}
+  .brand .bt{font-size:17px}
+  .brand small{font-size:11px}
+  .tnav{margin-left:12px}
+  .tlink{font-size:15px;padding:9px 14px}
+  .badge{min-width:22px;height:22px;font-size:12px}
+  .btn{font-size:15px;padding:12px 20px;border-radius:15px}
+  .btn.sm{font-size:13.5px;padding:9px 14px;border-radius:12px}
+  .btn.xl{font-size:17px;padding:14px 26px;border-radius:17px}
+  .pill{font-size:11.5px;padding:5px 11px}
+  .chip{font-size:12.5px;padding:5px 10px}
+  .card{padding:22px 24px;border-radius:22px;margin-bottom:16px}
+  .card-eyebrow{font-size:11px;margin-bottom:9px}
+  .avatar{width:40px;height:40px;border-radius:13px}
+  .avatar .ic{width:22px;height:22px}
+  .avatar.lg{width:54px;height:54px;border-radius:16px}
+  .avatar.lg .ic{width:28px;height:28px}
+  .avatar.xl{width:64px;height:64px;border-radius:19px}
+  .avatar.xl .ic{width:34px;height:34px}
+  .section{margin:clamp(52px,7vh,80px) 0}
+  .sec-head{margin-bottom:22px}
+  .sec-head h2{font-size:clamp(30px,2.8vw,46px)}
+  .kicker{font-size:12.5px}
+  .loopgrid{gap:18px}
+  .loopcard{padding:22px 24px;border-radius:22px}
+  .loopcard .lic{width:48px;height:48px;border-radius:14px;margin-bottom:14px}
+  .loopcard .lic .ic{width:25px;height:25px}
+  .loopcard h3{font-size:19px;margin-bottom:8px}
+  .loopcard p{font-size:15px;line-height:1.5}
+  .loopcard .lnum{font-size:40px;right:18px;top:14px}
+  .trackg{gap:18px}
+  .trackcard{padding:24px;border-radius:24px}
+  .trackcard h3{font-size:27px}
+  .track-role{font-size:14px;margin-bottom:14px}
+  .lvl{font-size:11.5px;padding:5px 10px}
+  .track-top .avatar.lg{width:56px;height:56px}
+  .track-rows{gap:8px}
+  .trow{padding:9px 11px;border-radius:12px}
+  .tr-ic{width:32px;height:32px;border-radius:9px}
+  .tr-ic .ic{width:16px;height:16px}
+  .trow b{font-size:14px}
+  .trow small{font-size:12px}
+  .statsg{gap:18px}
+  .statg{padding:26px;border-radius:22px}
+  .statg .num{font-size:clamp(46px,3.9vw,64px)}
+  .statg p{font-size:15.5px;line-height:1.5;margin:12px 0 10px}
+  .statg .src{font-size:11.5px}
+  .foot{margin-top:56px;padding-top:22px;font-size:13.5px}
+  .foot-disclaimer{font-size:13px;padding-top:14px}
+
+  /* onboarding */
+  .training{max-width:900px;margin-top:26px}
+  .train-card{padding:26px 34px 30px;border-radius:30px;min-height:660px}
+  .train-top{margin-bottom:16px;gap:14px}
+  .tback{width:40px;height:40px;font-size:18px}
+  .train-progress{height:10px}
+  .tcount{font-size:11.5px;min-width:56px}
+  .part-pill{font-size:11px;padding:5px 12px;margin:2px 0 14px}
+  .ob-stage h2{font-size:clamp(32px,3.4vw,44px);margin-bottom:12px}
+  .ob-stage .train-sub{font-size:18px;line-height:1.55;max-width:720px}
+  .train-foot{font-size:13.5px;max-width:720px}
+  .train-boxes{gap:12px;margin-top:18px;max-width:540px}
+  .tbox{font-size:17px;padding:14px 18px;border-radius:17px}
+  .train-goal{font-size:15px;margin-top:16px}
+  .art{height:270px;margin-bottom:22px;border-radius:22px}
+  .ob-mascot{width:84px}
+  .train-actions{margin-top:22px;gap:14px}
+  .train-next{font-size:16px;padding:14px 26px;min-width:170px}
+  .skip-intro{font-size:13.5px!important}
+
+  /* choose + level */
+  .choose{max-width:1080px;margin-top:14px}
+  .choose-head{margin-bottom:26px}
+  .choose-head h1{font-size:clamp(34px,4vw,48px);margin:10px 0}
+  .choose-head p{font-size:16px;max-width:640px;line-height:1.5}
+  .choose-mascot{width:84px}
+  .choosegrid{gap:18px}
+  .choosecard{padding:24px;border-radius:24px;gap:9px}
+  .choosecard .cc-av{width:54px;height:54px;border-radius:16px}
+  .choosecard .cc-av .ic{width:28px;height:28px}
+  .choosecard .cc-who{font-size:10.5px;padding:5px 10px}
+  .choosecard h3{font-size:28px}
+  .choosecard p{font-size:15px;line-height:1.5}
+  .choosecard .cc-meta{font-size:10.5px}
+  .level-screen{max-width:1080px}
+  .levelgrid{gap:18px}
+  .levelcard{padding:26px;border-radius:24px;gap:9px}
+  .lv-ic{width:54px;height:54px;border-radius:16px}
+  .lv-ic .ic{width:28px;height:28px}
+  .lv-tag{font-size:10px}
+  .levelcard h3{font-size:32px}
+  .levelcard p{font-size:15px;line-height:1.5}
+  .lv-help{font-size:10.5px}
+
+  /* dashboard */
+  .dash-head{padding:22px 24px;border-radius:26px;gap:20px;margin-bottom:24px}
+  .player-id{gap:18px;min-width:320px}
+  .player-id .avatar.brandav{width:80px;height:80px}
+  .player-id .avatar.brandav .mascot{width:68px}
+  .player-info h1{font-size:clamp(32px,3.4vw,44px)}
+  .xpbar{width:260px;height:12px}
+  .xpnum{font-size:12.5px}
+  .pstat{padding:13px 18px;min-width:96px;border-radius:18px}
+  .pstat b{font-size:26px}
+  .pstat b span{font-size:14px}
+  .pstat small{font-size:10px}
+  .tracktabs{gap:12px;margin-bottom:16px}
+  .tracktab{padding:12px 14px;border-radius:17px;gap:11px}
+  .tracktab .tt-ic{width:38px;height:38px;border-radius:11px}
+  .tracktab .tt-ic .ic{width:20px;height:20px}
+  .tracktab .tt-tx b{font-size:15px}
+  .tracktab .tt-tx small{font-size:12px}
+  .trackdesc{font-size:15px;margin-bottom:18px}
+  .roundgrid{gap:16px;margin-bottom:18px}
+  .rcard{padding:22px;border-radius:22px}
+  .rc-top{margin-bottom:14px}
+  .rc-top .pill{font-size:10px;padding:5px 9px}
+  .rc-top .lc-status{font-size:9.5px;padding:5px 8px}
+  .rc-persona{gap:10px;margin-bottom:12px}
+  .rc-persona .avatar{width:38px;height:38px;border-radius:11px}
+  .rc-persona b{font-size:14px}
+  .rc-persona small{font-size:12px}
+  .rcard h3{font-size:24px;margin-bottom:8px}
+  .rcard .rc-blurb{font-size:14.5px;line-height:1.5;margin-bottom:14px}
+  .rcard.locked h3{font-size:21px}
+  .rcard.locked .rc-blurb{font-size:13.5px}
+  .rc-lock{width:42px;height:42px;border-radius:12px}
+  .dash-actions{margin-top:24px;gap:12px}
+
+  /* mission: larger type while still fitting a desktop screen */
+  .mission .mgrid2{grid-template-columns:minmax(0,1.35fr) minmax(320px,.58fr);gap:18px}
+  .mission .side .call-card{top:94px}
+  .mission .hud{gap:12px;margin-bottom:12px}
+  .mission .hud-mid h2{font-size:26px}
+  .mission .hud-tags .pill{font-size:10.5px;padding:5px 10px}
+  .mission .card{padding:20px 22px 18px;border-radius:20px;margin-bottom:14px}
+  .mission .card-eyebrow{font-size:10.5px;margin-bottom:8px}
+  .mission .card-eyebrow > span:first-child{width:26px;height:26px;border-radius:8px}
+  .mission .card-eyebrow > span:first-child .ic{width:15px;height:15px}
+  .mission .brief-card p{font-size:16.5px;line-height:1.5}
+  .mission .draft-head{margin-bottom:10px}
+  .mission .dhead-l{gap:12px}
+  .mission .dhead-l .avatar{width:40px;height:40px;border-radius:12px}
+  .mission .dhead-l .avatar .ic{width:20px;height:20px}
+  .mission .dhead-l b{font-size:16.5px}
+  .mission .dhead-l small{font-size:13px}
+  .mission .trainnote{padding:10px 12px;font-size:13.5px;line-height:1.45;margin-bottom:10px;border-radius:12px;gap:8px}
+  .mission .trainnote .ic{width:16px;height:16px}
+  .mission .draft-hint{font-size:12.5px;margin-bottom:4px}
+  .mission .claim{padding:12px 14px;margin:7px 0;border-radius:14px}
+  .mission .claim-top{gap:12px}
+  .mission .claim-main{gap:12px}
+  .mission .claim .ctext,.mission .claim-main .ctext{font-size:15.5px;line-height:1.45}
+  .mission .claim .cnum{width:30px;height:30px;font-size:13px;border-radius:9px}
+  .mission .cflag-pill{font-size:10.5px;padding:7px 10px;gap:5px;border-radius:10px}
+  .mission .cflag-pill .ic{width:14px;height:14px}
+  .mission .flagline{font-size:13px;margin-top:6px}
+  .mission .flagform{padding:14px 16px;margin:4px 0 12px;border-radius:14px}
+  .mission .ff-title{font-size:11.5px;margin-bottom:6px}
+  .mission .reason-sub{font-size:12.5px;margin:0 0 8px}
+  .mission .reasonchips{gap:7px;margin-bottom:10px}
+  .mission .rchip{font-size:13px;padding:7px 11px;gap:6px}
+  .mission .rchip .ric{width:20px;height:20px;border-radius:6px}
+  .mission .rchip .ric .ic{width:12px;height:12px}
+  .mission .ff-actions{gap:9px}
+  .mission .ff-actions .btn{font-size:13px;padding:8px 13px}
+  .mission .sources{padding:10px 12px;margin-top:10px;border-radius:12px}
+  .mission .src-head{font-size:10px;margin-bottom:4px}
+  .mission .src-head .ic{width:14px;height:14px}
+  .mission .sources li{font-size:12.5px;line-height:1.45}
+  .mission .call-card{--card-ac:#4F63E0}
+  .mission .call-card .card-eyebrow{font-size:10.5px;margin-bottom:0}
+  .mission .call-guide{gap:10px;margin-bottom:12px}
+  .mission .call-mascot{width:68px}
+  .mission .call-bubble{font-size:14px;padding:10px 12px;border-radius:14px;margin-bottom:16px}
+  .mission .call-bubble::before{width:10px;height:10px;left:-6px;bottom:10px}
+  .mission .flagsummary{padding:11px 13px;font-size:14px;margin-bottom:12px;border-radius:13px}
+  .mission .fsum-chip{font-size:12.5px;padding:4px 9px}
+  .mission .call-card .call-btns{gap:8px}
+  .mission .call-card .btn.wide{margin-top:8px;padding:13px 16px;font-size:15px;border-radius:14px}
+  .mission .fineprint{font-size:12px;margin-top:8px}
+  .mission .coach-card{padding:14px 16px;margin:10px 0;border-radius:14px}
+  .mission .coach-top{margin-bottom:6px;gap:8px}
+  .mission .coach-top b{font-size:15px}
+  .mission .coach-card p{font-size:13.5px;line-height:1.45;margin-bottom:8px}
+  .mission .coach-foot{font-size:12.5px}
+  .mission .coach-top .coach-mascot{width:46px}
+  .mission .coach-mascot .mascot{width:44px}
+  .mission .mission-disclaimer{padding:9px 12px;font-size:13px;margin-bottom:10px;border-radius:12px}
+  .mission .mission-disclaimer .ic{width:16px;height:16px}
+
+  /* debrief + report */
+  .result{padding:20px 24px;border-radius:24px;gap:20px;margin-bottom:18px}
+  .result .res-txt{font-size:16.5px;line-height:1.5}
+  .result .res-txt b{font-size:22px}
+  .result .xp-badge{font-size:23px;padding:10px 18px;border-radius:16px}
+  .result .res-icon.mascot-res{width:76px}
+  .res-icon.mascot-res .mascot{width:68px}
+  .reschips{gap:10px;margin-bottom:20px}
+  .reschip{font-size:13.5px;padding:8px 14px}
+  .dgrid,.rgrid{gap:22px}
+  .debrief-card{padding:26px}
+  .debrief-card h2{font-size:34px}
+  .dsec{padding:18px 0}
+  .dsec-head{gap:11px;margin-bottom:9px}
+  .dsec-head .dicon{width:36px;height:36px;border-radius:11px}
+  .dsec-head h4{font-size:11.5px}
+  .dsec p{font-size:15.5px;line-height:1.55}
+  .tips{gap:10px}
+  .tip{padding:12px 14px;border-radius:14px}
+  .tip p{font-size:15px}
+  .reasoncard{padding:20px 22px;border-radius:22px;margin-bottom:18px}
+  .rc-head{gap:9px;margin-bottom:7px}
+  .rc-head b{font-size:17px}
+  .rc-head .ic{width:20px;height:20px}
+  .reasoncard p{font-size:15px;line-height:1.55}
+  .reasoncard .rc-sub{font-size:13.5px}
+  .catchcard{padding:20px 22px;margin-bottom:18px;border-radius:22px}
+  .cc-quote{font-size:19px}
+  .cc-row{font-size:14.5px}
+  .cct{font-size:11px}
+  .revlist{gap:9px}
+  .revrow{padding:12px 14px;font-size:14px;border-radius:14px}
+  .revrow .ric{width:26px;height:26px}
+  .revrow .rtx b{font-size:14px}
+  .revrow .rtx span{font-size:13px}
+  .reviewcard{padding:24px}
+  .right-card{padding:22px}
+  .right-card p{font-size:15px;line-height:1.55}
+  .pbc{padding:22px;border-radius:22px;margin-bottom:18px}
+  .pbc-top{font-size:11px}
+  .pbc b{font-size:27px}
+  .pbc p{font-size:14.5px}
+  .nextbar{padding:16px 20px;border-radius:22px;margin-bottom:18px}
+  .nextbar .nb-tx b{font-size:21px}
+  .report-head{margin-bottom:24px}
+  .report-head h1{font-size:clamp(36px,4.5vw,56px)}
+  .report-head p{font-size:15.5px}
+  .idcard{padding:28px}
+  .id-rank b{font-size:29px}
+  .id-rank .avatar{width:78px;height:78px}
+  .id-rank .avatar .mascot{width:64px}
+  .stars{font-size:26px}
+  .tiles{gap:12px;margin-bottom:20px}
+  .tile{padding:15px;border-radius:16px}
+  .tile .v{font-size:33px}
+  .tile .l{font-size:12.5px}
+  .bars{gap:12px;margin-bottom:18px}
+  .bar-row{font-size:14.5px}
+  .bar-row .bl{width:120px}
+  .next-skill{font-size:14.5px;padding:13px 15px}
+  .playbook-card{padding:24px}
+  .collection{gap:12px}
+  .ccard{padding:13px 14px;border-radius:15px;gap:11px}
+  .ccard .cic{width:34px;height:34px;border-radius:10px}
+  .ccard .cic .ic{width:18px;height:18px}
+  .ccard b{font-size:14px}
+  .ccard span{font-size:12.5px}
+
+  /* overlays + tour */
+  .modal{max-width:900px;padding:32px 36px;border-radius:28px}
+  .modal h2{font-size:38px;margin:8px 0 14px}
+  .modal h3{font-size:20px;margin:22px 0 8px}
+  .modal p,.modal li{font-size:15.5px;line-height:1.55}
+  .modal .x{width:40px;height:40px;font-size:20px}
+  .fail{padding:14px 16px;border-radius:16px}
+  .fail b{font-size:15.5px}
+  .fail span{font-size:14px}
+  .fail i{font-size:11px}
+  .tour-card{width:min(680px,calc(100vw - 24px));padding:20px 24px 18px;gap:14px}
+  .tour-mascot{width:56px}
+  .tour-card h3{font-size:25px}
+  .tour-card p{font-size:16px;line-height:1.45}
+  .tour-top .pill{font-size:11px;padding:5px 11px}
+  .tour-dots i{width:8px;height:8px}
 }

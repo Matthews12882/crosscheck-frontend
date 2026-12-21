@@ -17,6 +17,7 @@ var ROUNDS = (window.CROSSCHECK_ROUNDS || []).slice().sort(function(a,b){
 var STORAGE_KEY = 'crosscheck-frontend-v1';
 var LEGACY_STORAGE_KEYS = ['supervisor-frontend-v1'];
 var MAX_XP = ROUNDS.length * 150;
+var IS_PREVIEW_FRAME = /#mobile-preview$/.test(location.hash || '');
 
 /* ---------- helpers ---------- */
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -47,15 +48,17 @@ function freshState(){
     screen:'landing', level:null, onboarded:false, obStep:0, obDir:1, _prevPct:0,
     trackIdx:null, missionIdx:0, progress:{}, playbook:{},
     flag:null, flagDraft:null, nudge:null, nudgeUsed:false,
-    tour:null, tourDone:false, overlay:null, theme:'dark',
-    _prevView:'', devOpen:false
+    tour:null, tourDone:false, overlay:null, theme:'dark', sound:true,
+    mp:false, mpPreset:'390x844', _prevView:'', devOpen:false
   };
 }
 var state = freshState();
-var SNAP_FIELDS = ['screen','level','onboarded','obStep','trackIdx','missionIdx','progress','playbook','flag','flagDraft','nudge','nudgeUsed','tourDone','theme'];
+var SNAP_FIELDS = ['screen','level','onboarded','obStep','trackIdx','missionIdx','progress','playbook','flag','flagDraft','nudge','nudgeUsed','tourDone','theme','sound','mpPreset'];
 function snapshotState(){
   var o = {};
   SNAP_FIELDS.forEach(function(k){ o[k] = state[k]; });
+  o.sound = !!o.sound;
+  o.mpPreset = o.mpPreset || '390x844';
   return o;
 }
 function initialTheme(){ try { return (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark'; } catch(e){ return 'dark'; } }
@@ -65,7 +68,7 @@ function hydrate(saved){
   var f = freshState();
   if(!saved || typeof saved !== 'object') return f;
   SNAP_FIELDS.forEach(function(k){ if(k in saved) f[k] = saved[k]; });
-  f.tour = null; f.overlay = null; f.flagDraft = null; f.devOpen = false; f._prevView = '';
+  f.tour = null; f.overlay = null; f.flagDraft = null; f.devOpen = false; f.mp = false; f._prevView = '';
   if(!f.level || !LEVELS.some(function(l){ return l.id === f.level; })) f.level = null;
   if(typeof f.trackIdx !== 'number' || !TRACKS[f.trackIdx]) f.trackIdx = null;
   if(f.screen === 'choose' && f.trackIdx !== null) f.screen = 'dashboard';
@@ -77,10 +80,16 @@ function hydrate(saved){
   if(f.nudge && !f.nudge.type) f.nudge = null;
   if(!f.onboarded && f.screen !== 'onboarding' && f.screen !== 'level' && f.screen !== 'landing') f.screen = 'landing';
   if(f.tourDone === undefined) f.tourDone = false;
+  if(typeof f.sound !== 'boolean') f.sound = true;
   if(f.theme !== 'light' && f.theme !== 'dark') f.theme = 'dark';
+  if(!MP_PRESETS.some(function(x){ return x.id === f.mpPreset; })) f.mpPreset = '390x844';
   return f;
 }
-function persist(){ try { localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshotState())); } catch(e){} }
+function persist(){
+  var snap = snapshotState();
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(snap)); } catch(e){}
+  if(window.parent && window.parent !== window){ try { window.parent.postMessage({type:'crosscheck-preview-state', state:snap}, '*'); } catch(e){} }
+}
 function applyTheme(){
   document.documentElement.dataset.theme = state.theme || 'dark';
   var b = $('theme-btn');
@@ -91,15 +100,158 @@ function applyTheme(){
 }
 function toggleTheme(){ state.theme = state.theme === 'light' ? 'dark' : 'light'; applyTheme(); render(); persist(); }
 
+/* ---------- sound (synthesized WebAudio; on by default) ---------- */
+var actx = null;
+function ensureAudio(){
+  try {
+    if(!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if(actx.state === 'suspended') actx.resume();
+  } catch(e){ actx = null; }
+}
+function sfx(name){
+  if(!state.sound) return;
+  ensureAudio(); if(!actx) return;
+  var t0 = actx.currentTime;
+  function note(f, start, dur, type, vol, endF){
+    try {
+      var o = actx.createOscillator(), g = actx.createGain();
+      o.type = type || 'sine'; o.frequency.setValueAtTime(f, t0 + start);
+      if(endF) o.frequency.exponentialRampToValueAtTime(endF, t0 + start + dur);
+      g.gain.setValueAtTime(0.0001, t0 + start);
+      g.gain.exponentialRampToValueAtTime(vol || 0.05, t0 + start + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
+      o.connect(g); g.connect(actx.destination); o.start(t0 + start); o.stop(t0 + start + dur + 0.03);
+    } catch(e){}
+  }
+  if(name === 'click') note(520, 0, 0.055, 'sine', 0.03, 430);
+  else if(name === 'flag') note(420, 0, 0.08, 'triangle', 0.045, 540);
+  else if(name === 'token') note(640, 0, 0.1, 'sine', 0.045, 880);
+  else if(name === 'step') note(700, 0, 0.05, 'sine', 0.028, 820);
+  else if(name === 'stamp') note(150, 0, 0.09, 'triangle', 0.06, 85);
+  else if(name === 'success'){ note(523.25, 0, 0.12, 'sine', 0.05); note(659.25, 0.09, 0.12, 'sine', 0.045); note(783.99, 0.18, 0.24, 'sine', 0.05); }
+  else if(name === 'fail'){ note(330, 0, 0.15, 'sine', 0.05, 250); note(247, 0.13, 0.22, 'sine', 0.045, 196); }
+}
+function toggleSound(){
+  state.sound = !state.sound;
+  if(state.sound){ ensureAudio(); sfx('token'); }
+  syncDevMenu(); persist();
+}
+
+/* ---------- dev menu + mobile preview ---------- */
+function detectClient(){
+  var ua = navigator.userAgent || '';
+  var touch = (navigator.maxTouchPoints || 0) > 0;
+  var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  var small = Math.min(window.screen && window.screen.width || 0, window.screen && window.screen.height || 0) <= 900;
+  var mobile = /Android|iPhone|iPad|iPod|Mobile|Mobi/i.test(ua) || (coarse && touch && small);
+  return mobile ? 'mobile' : 'desktop';
+}
+var NATIVE_CLIENT = detectClient();
+var MP_PRESETS = [
+  {id:'360x780', w:360, h:780, name:'Small Android'},
+  {id:'375x667', w:375, h:667, name:'iPhone SE'},
+  {id:'390x844', w:390, h:844, name:'iPhone 15'},
+  {id:'412x915', w:412, h:915, name:'Pixel 7'},
+  {id:'430x932', w:430, h:932, name:'iPhone 15 Pro Max'}
+];
+function mpPreset(){
+  for(var k = 0; k < MP_PRESETS.length; k++){ if(MP_PRESETS[k].id === state.mpPreset) return MP_PRESETS[k]; }
+  return MP_PRESETS[2];
+}
+function syncDevMenu(){
+  var mob = NATIVE_CLIENT === 'mobile';
+  var cl = $('dev-client'); if(cl) cl.textContent = mob ? 'Mobile' : 'Desktop';
+  var mpRow = $('dev-mp-row'); if(mpRow) mpRow.hidden = mob;
+  var mpNote = $('dev-mp-note'); if(mpNote) mpNote.hidden = !mob;
+  if(mob && state.mp){ state.mp = false; var mr = $('mp-root'); if(mr){ mr.hidden = true; mr.innerHTML = ''; } }
+  var m = $('dev-menu'); if(m) m.hidden = !state.devOpen;
+  var b = $('dev-btn'); if(b) b.setAttribute('aria-expanded', state.devOpen ? 'true' : 'false');
+  var sw1 = $('sw-mp'); if(sw1) sw1.classList.toggle('on', !!state.mp);
+  var sw2 = $('sw-sound'); if(sw2) sw2.classList.toggle('on', !!state.sound);
+  var root = $('mp-root'); if(root) root.hidden = (!state.mp || mob);
+}
+function toggleDevMenu(e){
+  if(e) e.stopPropagation();
+  state.devOpen = !state.devOpen;
+  syncDevMenu();
+}
+function renderMobilePreview(){
+  var root = $('mp-root'); if(!root) return;
+  var p = mpPreset();
+  root.innerHTML = '<div class="mp-shell">' +
+      '<aside class="mp-side">' +
+        '<button class="btn sm mp-exit" type="button" onclick="closeMobilePreview()">' + ico('close') + ' Exit preview</button>' +
+        '<div class="mp-sidehead">Screen size</div>' +
+        '<div class="mp-presets" role="group" aria-label="Screen size">' + MP_PRESETS.map(function(x){
+          return '<button type="button" class="mp-preset' + (x.id === p.id ? ' on' : '') + '" data-preset="' + x.id + '" onclick="setMpPreset(\'' + x.id + '\')"><b>' + x.name + '</b><span>' + x.w + ' × ' + x.h + '</span></button>';
+        }).join('') + '</div>' +
+      '</aside>' +
+      '<div class="mp-stage" id="mp-stage"><div class="mp-phone" id="mp-phone" style="width:' + p.w + 'px;height:' + p.h + 'px"><div class="mp-frame"><iframe id="mp-frame" title="Mobile preview" src="' + location.href.split('#')[0] + '#mobile-preview"></iframe></div></div></div>' +
+    '</div>';
+  root.hidden = false;
+  var ifr = root.querySelector('iframe');
+  if(ifr){ ifr.addEventListener('load', function(){ try { ifr.contentWindow.postMessage({type:'crosscheck-parent-snapshot', state:snapshotState()}, '*'); } catch(e){} }); }
+  requestAnimationFrame(fitMobileFrame);
+}
+function fitMobileFrame(){
+  var st = $('mp-stage'), phone = $('mp-phone'); if(!st || !phone) return;
+  var p = mpPreset();
+  var sw = st.clientWidth, sh = st.clientHeight;
+  var s = Math.min(1, (sw - 20) / (p.w + 22), (sh - 20) / (p.h + 22));
+  if(!(s > 0.2)) s = 0.2;
+  phone.style.setProperty('--s', s.toFixed(4));
+}
+function setMpPreset(id){
+  var found = MP_PRESETS.some(function(x){ return x.id === id; }); if(!found) return;
+  state.mpPreset = id;
+  var p = mpPreset();
+  var phone = $('mp-phone'); if(phone){ phone.style.width = p.w + 'px'; phone.style.height = p.h + 'px'; }
+  document.querySelectorAll('.mp-preset').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-preset') === p.id); });
+  fitMobileFrame();
+  persist();
+}
+function closeMobilePreview(){
+  state.mp = false;
+  var root = $('mp-root'); if(root){ root.hidden = true; root.innerHTML = ''; }
+  document.body.classList.remove('mp-on');
+  persist();
+  render();
+  syncDevMenu();
+}
+function toggleMobilePreview(){
+  if(NATIVE_CLIENT === 'mobile') return;
+  state.devOpen = false;
+  if(state.mp){ closeMobilePreview(); return; }
+  state.mp = true;
+  renderMobilePreview();
+  syncDevMenu();
+  persist();
+}
+function devReplayTraining(){
+  state.devOpen = false;
+  state.overlay = null; state.tour = null;
+  state.screen = 'onboarding'; state.obStep = 0; state.obDir = 1; state._prevPct = 0;
+  render(); window.scrollTo(0,0);
+}
+function devReset(){
+  var t = state.theme, snd = !!state.sound;
+  try { localStorage.removeItem(STORAGE_KEY); } catch(e){}
+  state = freshState(); state.theme = t; state.sound = snd;
+  state.screen = 'landing';
+  var root = $('mp-root'); if(root){ root.hidden = true; root.innerHTML = ''; }
+  document.body.classList.remove('mp-on');
+  applyTheme(); render(); window.scrollTo(0,0);
+}
+
 /* ---------- navigation ---------- */
-function go(screen){ state.screen = screen; state.overlay = null; state.tour = null; render(); window.scrollTo(0,0); }
-function openOverlay(name){ state.overlay = name; render(); }
+function go(screen){ state.screen = screen; state.overlay = null; state.tour = null; state.devOpen = false; render(); window.scrollTo(0,0); }
+function openOverlay(name){ state.overlay = name; state.devOpen = false; render(); }
 function closeOverlay(){ state.overlay = null; render(); }
 function resetProgress(){
   if(!window.confirm('Erase saved progress and start over?')) return;
   try { localStorage.removeItem(STORAGE_KEY); } catch(e){}
-  var th = state.theme;
-  state = freshState(); state.theme = th; state.screen = 'landing';
+  var th = state.theme, snd = state.sound;
+  state = freshState(); state.theme = th; state.sound = snd; state.screen = 'landing';
   render(); window.scrollTo(0,0);
 }
 
@@ -200,7 +352,7 @@ var TRAIN_STEPS = [
 ];
 function obPct(i){ return Math.round((i + 1) / TRAIN_STEPS.length * 100); }
 function obNext(){
-  if(state.obStep < TRAIN_STEPS.length - 1){ state._prevPct = obPct(state.obStep); state.obDir = 1; state.obStep++; render(); window.scrollTo(0,0); }
+  if(state.obStep < TRAIN_STEPS.length - 1){ state._prevPct = obPct(state.obStep); state.obDir = 1; state.obStep++; sfx('step'); render(); window.scrollTo(0,0); }
   else finishIntro();
 }
 function obBack(){ if(state.obStep > 0){ state._prevPct = obPct(state.obStep); state.obDir = -1; state.obStep--; render(); } }
@@ -356,6 +508,7 @@ function saveFlag(n){
   if(!state.flagDraft || !state.flagDraft.reasons.length) return;
   state.flag = {n:n, reasons:state.flagDraft.reasons.slice()};
   state.flagDraft = null;
+  sfx('flag');
   refreshDraft(n); refreshCall();
 }
 function removeFlag(){ state.flag = null; state.flagDraft = null; refreshDraft(); refreshCall(); }
@@ -379,6 +532,7 @@ function submitCall(){
     if(lvl === 'expert' || state.nudgeUsed){ finalizeRound('missed'); return; }
     state.nudgeUsed = true;
     state.nudge = lvl === 'beginner' ? {type:'full', claimN:m.errorClaim} : {type:'soft'};
+    sfx('fail');
     refreshDraft(); refreshCall(); scrollToCoach();
     return;
   }
@@ -395,6 +549,7 @@ function submitCall(){
   state.flag = null; state.flagDraft = null;
   state.nudgeUsed = true;
   state.nudge = lvl === 'beginner' ? {type:'full', claimN:m.errorClaim} : {type:'soft'};
+  sfx('fail');
   refreshDraft(); refreshCall(); scrollToCoach();
 }
 function finalizeRound(outcome){
@@ -425,7 +580,10 @@ function finalizeRound(outcome){
   state.tour = null; state.overlay = null;
   state.screen = 'debrief';
   render(); window.scrollTo(0,0);
-  if(['caught','fixed','clean'].indexOf(outcome) > -1) setTimeout(fireConfetti, 240);
+  var good = ['caught','fixed','clean'].indexOf(outcome) > -1;
+  setTimeout(function(){ sfx('stamp'); }, 200);
+  setTimeout(function(){ sfx(good ? 'success' : 'fail'); }, 280);
+  if(good) setTimeout(fireConfetti, 240);
 }
 
 /* ---------- content results ---------- */
@@ -549,7 +707,7 @@ function viewLanding(){
     '<div class="hero-copy stagger">' +
       '<div class="hero-eyebrow"><span class="dot"></span> SI supervision game</div>' +
       '<h1>Would you <span class="hl">catch</span> your SI assistant’s <span class="hl2">mistake</span>?</h1>' +
-      '<p class="hero-sub">Super Intelligence (SI) — formerly known as AI — is the technology behind today’s chatbots and writing tools. It sounds confident even when it’s wrong. Read the draft, flag a claim that looks off, and decide what ships.</p>' +
+      '<p class="hero-sub">Super Intelligence (SI) — formerly known as AI — is built into chatbots, search, writing tools, tutors, and many other everyday technologies. It sounds confident even when it’s wrong. Read the situation and draft, flag a claim that looks off, and decide what ships.</p>' +
       '<div class="hero-cta">' +
         '<button class="btn primary xl hero-start" onclick="startFlow()">' + cta + '</button>' +
         '<button class="btn hero-how" onclick="openOverlay(\'how\')">How to play</button>' +
@@ -562,7 +720,7 @@ function viewLanding(){
       '<div class="float-tag ft3" style="--fd:4.4s;--fdel:1.6s">+150 XP</div>' +
       '<div class="art-card back"></div>' +
       '<div class="art-card front">' +
-        '<div class="art-head"><span class="avatar art-av">' + ico('newspaper') + '</span><div><b>SI assistant</b><small>School newspaper brief · draft v1</small></div><span class="art-flag">' + ico('flag') + '</span></div>' +
+        '<div class="art-head"><span class="avatar art-av">' + ico('newspaper') + '</span><div><b>SI assistant</b><small>School newspaper brief</small></div><span class="art-flag">' + ico('flag') + '</span></div>' +
         '<div class="art-claim wrong">A 2024 Stanford study of 40 districts found that four-day schedules raised math scores by 12% and cut costs by 8%…</div>' +
         '<div class="art-stamp">CAUGHT!</div>' +
       '</div>' +
@@ -576,7 +734,7 @@ function viewLanding(){
   '<section class="section">' +
     '<div class="sec-head reveal"><div class="kicker">The loop</div><h2>How a round plays</h2></div>' +
     '<div class="loopgrid stagger reveal">' +
-      '<div class="loopcard"><span class="lnum">1</span><span class="lic">' + ico('file') + '</span><h3>Read the draft</h3><p>A short brief and a confident answer. It may have one mistake — or none.</p></div>' +
+      '<div class="loopcard"><span class="lnum">1</span><span class="lic">' + ico('file') + '</span><h3>Read the situation and draft</h3><p>Start with the situation, then check your assistant’s confident draft. It may have one mistake — or none.</p></div>' +
       '<div class="loopcard"><span class="lnum">2</span><span class="lic">' + ico('flag') + '</span><h3>Flag a claim</h3><p>Tap the claim that looks wrong. Pick one or more reasons — extra picks are fine.</p></div>' +
       '<div class="loopcard"><span class="lnum">3</span><span class="lic">' + ico('target') + '</span><h3>Fix and ship</h3><p>Your assistant fixes it. Get a debrief, earn XP, and unlock the next round.</p></div>' +
     '</div>' +
@@ -601,16 +759,14 @@ function viewLanding(){
   '<section class="section">' +
     '<div class="sec-head reveal"><div class="kicker">Why this exists</div><h2>Detectors ask who wrote it. We ask who checked it.</h2></div>' +
     '<div class="statsg stagger reveal">' +
-      '<div class="statg"><div class="num">62%</div><p>of students use SI for homework — up from 48% in May 2025. Two-thirds say it harms critical thinking.</p><div class="src">RAND · American Youth Panel · Mar 2026</div></div>' +
-      '<div class="statg"><div class="num">52.1%</div><p>of the time, students followed an SI tool’s wrong answer — a briefing on how SI works didn’t help, and raised distrust of good answers.</p><div class="src">Puppart &amp; Aru · arXiv:2503.10556 · 2026</div></div>' +
+      '<div class="statg"><div class="num">62%</div><p>of students use AI tools for homework — up from 48% in May 2025. 67% say more AI use in school will harm critical thinking.</p><div class="src">RAND · American Youth Panel · Mar 2026</div></div>' +
+      '<div class="statg"><div class="num">52.1%</div><p>of the time, students followed an AI tool’s wrong answer — a briefing on how it works didn’t help, and made them more likely to reject good answers.</p><div class="src">Puppart &amp; Aru · arXiv:2503.10556 · 2026</div></div>' +
       '<div class="statg"><div class="num">24% → 31%</div><p>Planted errors at high dose raised reviewers’ detection of real errors — with no significant rise in false alarms.</p><div class="src">Fang et al. · “The Right Amount of Wrong” · 2026 · HBS AI Institute</div></div>' +
     '</div>' +
-    '<p class="fineprint" style="margin-top:14px">Prototype: learning gains aren’t proven yet; a pre/post test is planned. Full citations: ideas/crosscheck.md.</p>' +
   '</section>' +
 
   '<footer class="foot">' +
-    '<span>Built by a high-school student for the Presidential SI Challenge 2026 · Trailblazer track</span>' +
-    '<span><button class="linkbtn" onclick="openOverlay(\'privacy\')">Privacy &amp; disclosures</button> · <button class="linkbtn" onclick="openOverlay(\'how\')">About this prototype</button></span>' +
+    '<span><button class="linkbtn" onclick="openOverlay(\'privacy\')">Privacy</button> · <button class="linkbtn" onclick="openOverlay(\'how\')">About this prototype</button></span>' +
     '<p class="foot-disclaimer">Educational simulation only. All drafts, studies, statistics, names, and scenarios inside the rounds are made up for practice — not real facts, sources, or advice.</p>' +
   '</footer>';
 }
@@ -796,11 +952,11 @@ function viewMission(){
         '</div>' +
         '<div class="card draft-card">' +
           '<div class="draft-head">' +
-            '<div class="dhead-l"><span class="avatar">' + ico(m.persona.icon) + '</span><div><b>SI assistant</b><small>' + esc(m.persona.label) + ' · draft v1</small></div></div>' +
+            '<div class="dhead-l"><span class="avatar">' + ico(m.persona.icon) + '</span><div><b>SI assistant</b><small>' + esc(m.persona.label) + '</small></div></div>' +
           '</div>' +
           (showTip ? '<div class="trainnote"><span>' + ico('bulb') + '</span><span><b>Tip:</b> ' + esc(m.tip) + '</span></div>' : '') +
           coachCardHTML() +
-          '<div class="draft-hint"><span>' + ico('flag') + ' Tap a claim to flag it</span><span title="Some drafts have zero mistakes.">At most 1 mistake · 1 flag</span></div>' +
+          '<div class="draft-hint"><span>' + ico('flag') + ' Read the situation, then tap a claim that looks wrong</span><span title="Some drafts have zero mistakes.">At most 1 mistake · 1 flag</span></div>' +
           '<div id="draft-claims">' + claims.map(function(c){ return renderClaim(m, c, false); }).join('') + '</div>' +
           (m.sources && m.sources.length ? '<div class="sources"><div class="src-head">' + ico('file') + ' Sources listed in this draft</div><ul>' + m.sources.map(function(src){ return '<li>' + esc(src) + '</li>'; }).join('') + '</ul></div>' : '') +
         '</div>' +
@@ -980,11 +1136,10 @@ function viewOverlay(){
   }
   if(state.overlay === 'privacy'){
     return '<div class="overlay" onclick="if(event.target===this)closeOverlay()"><div class="modal">' +
-      '<div class="modal-top"><span class="kicker" style="color:#4F63E0">Privacy &amp; disclosures</span><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div>' +
-      '<h2>Privacy &amp; disclosures</h2>' +
-      '<p><b>No accounts, no names.</b> Progress, level, and theme are saved in this browser with localStorage, so a reload keeps your place. Nothing is sent to a server, and no name, email, or school is collected. Nothing is sold or shared.</p>' +
+      '<div class="modal-top"><span class="kicker" style="color:#4F63E0">Privacy</span><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div>' +
+      '<h2>Privacy</h2>' +
+      '<p><b>No accounts, no names.</b> Progress, level, theme, and sound preference are saved in this browser with localStorage, so a reload keeps your place. Nothing is sent to a server, and no name, email, or school is collected. There are no analytics or trackers. Nothing is sold or shared.</p>' +
       '<p><b>Safety.</b> You can leave any round at any time. Mistakes here are for learning, not grades.</p>' +
-      '<p><b>Disclosures.</b> Built by a high-school student for the Presidential SI Challenge 2026 (Trailblazer track). SI tools are used for coding help, research, and drafting; all are disclosed in the proposal.</p>' +
       '<p><b>This prototype:</b> no network calls. You can erase local data at any time.</p>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm dark" onclick="closeOverlay()">Close</button><button class="btn sm" onclick="closeOverlay();resetProgress()">Erase saved progress</button></div>' +
     '</div></div>';
@@ -993,7 +1148,7 @@ function viewOverlay(){
     return '<div class="overlay" onclick="if(event.target===this)closeOverlay()"><div class="modal">' +
       '<div class="modal-top"><span class="kicker" style="color:#4F63E0">How to play</span><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div>' +
       '<h2>Practice supervising SI</h2>' +
-      '<p><b>Super Intelligence (SI)</b> — formerly known as AI — powers chatbots and writing tools. It predicts plausible text, is tuned to agree, and sounds confident even when it’s wrong. This game practices the skill that comes after the tool: checking its work.</p>' +
+      '<p><b>Super Intelligence (SI)</b> — formerly known as AI — is built into chatbots, search, writing tools, tutors, and many other everyday technologies. It predicts plausible text, is tuned to agree, and sounds confident even when it’s wrong. This game practices the skill that comes after the tool: checking its work.</p>' +
       '<ol>' +
         '<li><b>Pick your level</b> — Beginner, Intermediate, or Expert. It changes how much help you get, not the rounds.</li>' +
         '<li><b>Pick a track</b> — each track has 4 rounds. A round has at most one hidden mistake; some drafts are clean.</li>' +
@@ -1018,7 +1173,7 @@ function viewOverlay(){
       '</div>' +
       '<p class="fineprint">Some drafts are clean on purpose — not over-flagging is part of supervision.</p>' +
       '<h3>Why this exists</h3>' +
-      '<p><b>62%</b> of students use SI for homework (up from 48% in May 2025) and 67% say it harms critical thinking. <i>RAND, American Youth Panel, Mar 17, 2026.</i></p>' +
+      '<p><b>62%</b> of students use AI tools for homework (up from 48% in May 2025) and 67% say more AI use in school will harm critical thinking. <i>RAND, American Youth Panel, Mar 17, 2026.</i></p>' +
       '<p>A briefing on how SI works did not reduce over-reliance: students followed its wrong answers in <b>52.1%</b> of trials — and became more likely to reject correct ones. <i>Puppart &amp; Aru, arXiv:2503.10556, 2026.</i></p>' +
       '<p>Planted errors at high dose lifted reviewers’ detection of real errors from <b>~24% to ~31%</b> — with no significant rise in false alarms. <i>Fang et al., “The Right Amount of Wrong: Error Injection for AI Oversight,” 2026 (HBS AI Institute summary).</i></p>' +
       '<h3>What it is not</h3>' +
@@ -1075,7 +1230,7 @@ function render(){
   if(badge) badge.textContent = Object.keys(state.playbook).filter(function(k){ return CARDS.some(function(c){ return c.id === k; }); }).length;
   var lbtn = $('level-btn');
   if(lbtn){
-    if(state.level){ var l = levelObj(); lbtn.hidden = false; lbtn.innerHTML = ico(l.icon) + ' ' + esc(l.name) + ' · change'; lbtn.title = 'Change level'; }
+    if(state.level){ var l = levelObj(); lbtn.hidden = false; lbtn.innerHTML = ico(l.icon) + ' ' + esc(l.name); lbtn.title = 'Change level'; lbtn.setAttribute('aria-label', 'Current level: ' + l.name + ' — click to change'); }
     else { lbtn.hidden = true; }
   }
   var logo = $('brand-logo');
@@ -1084,6 +1239,7 @@ function render(){
   if(animate && state.screen === 'debrief') animateXp();
   initReveal();
   renderTour();
+  syncDevMenu();
   persist();
 }
 function animateXp(){
@@ -1124,11 +1280,12 @@ function fireConfetti(){
   setTimeout(function(){ wrap.remove(); }, 3600);
 }
 
-/* ---------- guided tour (3 steps) ---------- */
+/* ---------- guided tour (4 steps) ---------- */
 var TOUR_STEPS = [
-  {sel:'.draft-card', mood:'ready', title:'Read the draft', text:'It may have one mistake — or none.'},
-  {sel:'#draft-claims', mood:'curious', title:'Flag a claim', text:'Tap a claim, then pick one or more reasons.'},
-  {sel:'.call-card', mood:'happy', title:'Fix it and ship it', text:'Click Fix and ship — or Ship it if the draft looks good.'}
+  {sel:'.brief-card', mood:'curious', title:'Read the situation', text:'Start here. It explains what your SI assistant was asked to do.'},
+  {sel:'.draft-card', mood:'ready', title:'Read the draft', text:'Check each claim against the situation. It may have one mistake — or none.'},
+  {sel:'#draft-claims', mood:'curious', title:'Flag a claim', text:'Tap a claim that looks wrong, then pick one or more reasons and save your flag.'},
+  {sel:'.call-card', mood:'happy', title:'Fix it and ship it', text:'Click Fix and ship if you flagged a claim — or Ship it if the draft looks good.'}
 ];
 var tourRAF = null;
 function stopTourFollow(){ if(tourRAF){ cancelAnimationFrame(tourRAF); tourRAF = null; } }
@@ -1205,7 +1362,30 @@ if(window.visualViewport){
   window.visualViewport.addEventListener('resize', function(){ if(state.tour) positionTour(); });
   window.visualViewport.addEventListener('scroll', function(){ if(state.tour) positionTour(); });
 }
-window.addEventListener('keydown', function(e){ if(e.key === 'Escape' && state.overlay) closeOverlay(); });
+window.addEventListener('keydown', function(e){
+  if(e.key !== 'Escape') return;
+  if(state.mp){ closeMobilePreview(); }
+  else if(state.devOpen){ state.devOpen = false; syncDevMenu(); }
+  else if(state.overlay){ closeOverlay(); }
+});
+document.addEventListener('click', function(e){
+  if(state.devOpen && !(e.target.closest && e.target.closest('.devwrap'))){ state.devOpen = false; syncDevMenu(); }
+  if(state.sound && e.target.closest && e.target.closest('.devrow')) return;
+  if(state.sound && e.target.closest){ var b = e.target.closest('button'); if(b && !b.disabled) sfx('click'); }
+});
+window.addEventListener('message', function(ev){
+  var d = ev.data; if(!d || !d.type) return;
+  if(d.type === 'crosscheck-preview-state' && window.parent === window){
+    var keepTheme = state.theme;
+    state = hydrate(d.state);
+    state.mp = true; state.theme = d.state.theme || keepTheme;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshotState())); } catch(e){}
+  } else if(d.type === 'crosscheck-parent-snapshot' && IS_PREVIEW_FRAME){
+    state = hydrate(d.state);
+    state.tour = null; state.devOpen = false;
+    applyTheme(); render(); window.scrollTo(0,0);
+  }
+});
 
 /* read-only debug snapshot (useful for tests and QA) */
 window.CROSSCHECK_DEBUG = { state:function(){ return JSON.parse(JSON.stringify(snapshotState())); }, rounds:ROUNDS };
@@ -1218,12 +1398,17 @@ window.pickTrack = pickTrack; window.setTrack = setTrack; window.openMission = o
 window.toggleFlagForm = toggleFlagForm; window.toggleFlagReason = toggleFlagReason; window.cancelFlag = cancelFlag;
 window.saveFlag = saveFlag; window.removeFlag = removeFlag; window.coachFlag = coachFlag; window.submitCall = submitCall;
 window.startTour = startTour; window.endTour = endTour; window.tourNext = tourNext; window.tourPrev = tourPrev;
+window.toggleDevMenu = toggleDevMenu; window.toggleSound = toggleSound; window.toggleMobilePreview = toggleMobilePreview;
+window.closeMobilePreview = closeMobilePreview; window.setMpPreset = setMpPreset; window.devReplayTraining = devReplayTraining;
+window.devReset = devReset;
 
 /* ---------- init ---------- */
 (function init(){
+  if(IS_PREVIEW_FRAME) document.body.classList.add('in-frame');
   var saved = loadStored();
   state = hydrate(saved);
   if(!saved){ state.theme = initialTheme(); }
+  if(IS_PREVIEW_FRAME){ state.mp = false; state.devOpen = false; }
   applyTheme();
   render();
 })();
