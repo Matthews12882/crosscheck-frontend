@@ -47,13 +47,13 @@ function freshState(){
   return {
     screen:'landing', level:null, onboarded:false, obStep:0, obDir:1, _prevPct:0,
     trackIdx:null, missionIdx:0, progress:{}, playbook:{},
-    flag:null, flagDraft:null, nudge:null, nudgeUsed:false,
+    flag:null, flagDraft:null, nudge:null, nudgeUsed:false, fail:null,
     tour:null, tourDone:false, overlay:null, theme:'dark', sound:true,
     mp:false, mpPreset:'390x844', _prevView:'', devOpen:false
   };
 }
 var state = freshState();
-var SNAP_FIELDS = ['screen','level','onboarded','obStep','trackIdx','missionIdx','progress','playbook','flag','flagDraft','nudge','nudgeUsed','tourDone','theme','sound','mpPreset'];
+var SNAP_FIELDS = ['screen','level','onboarded','obStep','trackIdx','missionIdx','progress','playbook','flag','flagDraft','nudge','nudgeUsed','fail','tourDone','theme','sound','mpPreset'];
 function snapshotState(){
   var o = {};
   SNAP_FIELDS.forEach(function(k){ o[k] = state[k]; });
@@ -78,6 +78,9 @@ function hydrate(saved){
   if(typeof f.playbook !== 'object' || !f.playbook) f.playbook = {};
   if(f.flag && (!f.flag.reasons || !Array.isArray(f.flag.reasons))) f.flag = null;
   if(f.nudge && !f.nudge.type) f.nudge = null;
+  if(f.fail && (!f.fail.roundId || !roundById(f.fail.roundId) || !f.fail.outcome)) f.fail = null;
+  if(f.screen !== 'debrief') f.fail = null;
+  if(f.screen === 'debrief' && !f.fail && !(ROUNDS[f.missionIdx] && f.progress[ROUNDS[f.missionIdx].id])) f.screen = f.onboarded ? 'dashboard' : 'landing';
   if(!f.onboarded && f.screen !== 'onboarding' && f.screen !== 'level' && f.screen !== 'landing') f.screen = 'landing';
   if(f.tourDone === undefined) f.tourDone = false;
   if(typeof f.sound !== 'boolean') f.sound = true;
@@ -244,7 +247,7 @@ function devReset(){
 }
 
 /* ---------- navigation ---------- */
-function go(screen){ state.screen = screen; state.overlay = null; state.tour = null; state.devOpen = false; render(); window.scrollTo(0,0); }
+function go(screen){ state.screen = screen; state.overlay = null; state.tour = null; state.devOpen = false; if(screen !== 'debrief') state.fail = null; render(); window.scrollTo(0,0); }
 function openOverlay(name){ state.overlay = name; state.devOpen = false; render(); }
 function closeOverlay(){ state.overlay = null; render(); }
 function resetProgress(){
@@ -371,7 +374,7 @@ function openMission(i, opts){
   var m = ROUNDS[i]; if(!m) return;
   state.missionIdx = i;
   state.trackIdx = trackIndexById(m.track);
-  state.flag = null; state.flagDraft = null; state.nudge = null; state.nudgeUsed = false;
+  state.flag = null; state.flagDraft = null; state.nudge = null; state.nudgeUsed = false; state.fail = null;
   state.screen = 'mission'; state.overlay = null;
   state.tour = (opts && opts.tour) ? {step:0} : null;
   render();
@@ -501,7 +504,16 @@ function toggleFlagReason(ri){
   var r = REASONS[ri]; if(!r) return;
   var ix = state.flagDraft.reasons.indexOf(r);
   if(ix > -1) state.flagDraft.reasons.splice(ix, 1); else state.flagDraft.reasons.push(r);
-  refreshDraft(); refreshCall();
+  // Update only the chip that was clicked — don't re-render the whole claim/flag box.
+  var chip = document.querySelector('.flagform .rchip[data-ri="' + ri + '"]');
+  if(chip){
+    var sel = state.flagDraft.reasons.indexOf(r) > -1;
+    chip.classList.toggle('sel', sel);
+    chip.setAttribute('aria-pressed', sel ? 'true' : 'false');
+  }
+  var save = $('flag-save');
+  if(save) save.disabled = !state.flagDraft.reasons.length;
+  persist();
 }
 function cancelFlag(){ state.flagDraft = null; refreshDraft(); refreshCall(); }
 function saveFlag(n){
@@ -561,26 +573,35 @@ function finalizeRound(outcome){
     var fc = claimsByN(m.claims)[flag.n];
     if(fc && fc.kind === 'ok') falseAlarm = true;
   }
-  var xp;
-  if(outcome === 'caught' || outcome === 'clean') xp = 150;
-  else if(outcome === 'fixed') xp = 100;
-  else if(outcome === 'overflag') xp = 75;
-  else xp = Math.max(0, 50 - (falseAlarm ? 25 : 0));
   var bestHit = !!(flag && m.bestReason && flag.reasons.indexOf(m.bestReason) > -1);
   var extras = flag ? flag.reasons.filter(function(r){ return r !== m.bestReason; }) : [];
-  state.progress[m.id] = {
-    done:true, outcome:outcome, xp:xp,
-    caughtFirst: outcome === 'caught', nudged: outcome === 'fixed', missed: outcome === 'missed',
-    clean: !!m.clean, falseAlarm: falseAlarm,
-    flag: flag, bestReason: m.bestReason || null, bestReasonHit: bestHit, extras: extras,
-    level: state.level, reasonMissed: !!(m.bestReason && flag && !bestHit && (outcome === 'caught' || outcome === 'fixed'))
-  };
-  state.playbook[m.card.id] = true;
+  var failed = outcome === 'missed' || outcome === 'overflag';
+  if(failed){
+    // Mistakes earn 0 XP and do not count as progress, unlock the next round, or unlock a Playbook card.
+    state.fail = {
+      roundId: m.id, done:false, outcome:outcome, xp:0,
+      caughtFirst:false, nudged:false, missed: outcome === 'missed',
+      clean: !!m.clean, falseAlarm: falseAlarm,
+      flag: flag, bestReason: m.bestReason || null, bestReasonHit: bestHit, extras: extras,
+      level: state.level, reasonMissed:false
+    };
+  } else {
+    var xp = outcome === 'fixed' ? 100 : 150;
+    state.fail = null;
+    state.progress[m.id] = {
+      done:true, outcome:outcome, xp:xp,
+      caughtFirst: outcome === 'caught', nudged: outcome === 'fixed', missed: false,
+      clean: !!m.clean, falseAlarm: falseAlarm,
+      flag: flag, bestReason: m.bestReason || null, bestReasonHit: bestHit, extras: extras,
+      level: state.level, reasonMissed: !!(m.bestReason && flag && !bestHit && (outcome === 'caught' || outcome === 'fixed'))
+    };
+    state.playbook[m.card.id] = true;
+  }
   state.flag = null; state.flagDraft = null; state.nudge = null; state.nudgeUsed = false;
   state.tour = null; state.overlay = null;
   state.screen = 'debrief';
   render(); window.scrollTo(0,0);
-  var good = ['caught','fixed','clean'].indexOf(outcome) > -1;
+  var good = !failed;
   setTimeout(function(){ sfx('stamp'); }, 200);
   setTimeout(function(){ sfx(good ? 'success' : 'fail'); }, 280);
   if(good) setTimeout(fireConfetti, 240);
@@ -676,6 +697,29 @@ function claimReview(c, p, m){
   if(flagged) return {cls:'spinflag', icon:'flag', title:'Flagged — fair concern', sub:'Opinion / spin — fair to question, not the planted mistake · ' + esc(reasons)};
   return {cls:'neutral', icon:'', title:'Opinion / spin — fair to leave unflagged', sub:'Not the planted mistake'};
 }
+function retryBarHTML(m){
+  return '<div class="nextbar retrybar">' +
+    '<div class="nb-tx"><span class="kicker">No progress yet</span><b>Review the feedback below, then retry this round</b></div>' +
+    '<div class="nb-btns"><button class="btn outline" onclick="go(\'dashboard\')">Rounds</button></div></div>';
+}
+function retryCardHTML(){
+  return '<div class="card retry-card" id="retry-card">' +
+    '<div class="card-eyebrow"><span>' + ico('refresh') + '</span> TRY THIS ROUND AGAIN</div>' +
+    '<p class="retry-copy">You earned 0 XP and no progress on that attempt. Read what went wrong above, then confirm you understand the mistake to try again.</p>' +
+    '<label class="ack-row"><input type="checkbox" id="ack-mistake" onchange="toggleRetryAck()"> <span>I read the feedback and understand what went wrong.</span></label>' +
+    '<button class="btn primary wide" id="retry-btn" type="button" onclick="retryRound()" disabled>' + ico('refresh') + ' Try this round again</button>' +
+  '</div>';
+}
+function toggleRetryAck(){
+  var c = $('ack-mistake'), b = $('retry-btn');
+  if(b) b.disabled = !(c && c.checked);
+}
+function retryRound(){
+  var m = ROUNDS[state.missionIdx]; if(!m) return;
+  state.fail = null; state.flag = null; state.flagDraft = null; state.nudge = null; state.nudgeUsed = false;
+  state.overlay = null; state.tour = null; state.screen = 'mission';
+  render(); window.scrollTo(0,0);
+}
 function nextActionHTML(m){
   var nm = nextRoundOf(m);
   if(nm){
@@ -718,11 +762,14 @@ function viewLanding(){
       '<div class="float-tag ft1" style="--fd:5.2s;--fdel:.1s">' + ico('search') + ' “Where is that from?”</div>' +
       '<div class="float-tag ft2" style="--fd:6.1s;--fdel:.9s">' + ico('flag') + ' “That looks off.”</div>' +
       '<div class="float-tag ft3" style="--fd:4.4s;--fdel:1.6s">+150 XP</div>' +
-      '<div class="art-card back"></div>' +
-      '<div class="art-card front">' +
-        '<div class="art-head"><span class="avatar art-av">' + ico('newspaper') + '</span><div><b>SI assistant</b><small>School newspaper brief</small></div><span class="art-flag">' + ico('flag') + '</span></div>' +
-        '<div class="art-claim wrong">A 2024 Stanford study of 40 districts found that four-day schedules raised math scores by 12% and cut costs by 8%…</div>' +
-        '<div class="art-stamp">CAUGHT!</div>' +
+      '<div class="art-stage">' +
+        '<div class="art-card back"></div>' +
+        '<div class="art-card front">' +
+          '<div class="art-head"><span class="avatar art-av">' + ico('newspaper') + '</span><div><b>SI assistant</b><small>School newspaper brief</small></div><span class="art-flag">' + ico('flag') + '</span></div>' +
+          '<div class="art-claim wrong">A 2024 Stanford study of 40 districts found that four-day schedules raised math scores by 12% and cut costs by 8%…</div>' +
+          '<div class="art-claim small">Savings usually come from transportation, food service, and custodial costs.</div>' +
+          '<div class="art-stamp">CAUGHT!</div>' +
+        '</div>' +
       '</div>' +
       '<div class="hero-mascot">' +
         '<div class="hm-bubble"><b>I’m Checky!</b> Let’s check it together.</div>' +
@@ -975,8 +1022,12 @@ function viewMission(){
 }
 
 function viewDebrief(){
-  var m = ROUNDS[state.missionIdx], p = state.progress[m.id];
+  var m = ROUNDS[state.missionIdx];
+  var failedAttempt = !!(state.fail && state.fail.roundId === m.id);
+  var p = failedAttempt ? state.fail : state.progress[m.id];
+  if(!p) p = { outcome: (m.clean ? 'overflag' : 'missed'), xp:0, clean:!!m.clean, falseAlarm:false, flag:null, bestReason:null, bestReasonHit:false, extras:[], level:state.level };
   var isClean = !!m.clean;
+  var failed = failedAttempt && (p.outcome === 'missed' || p.outcome === 'overflag');
   var pos = ['caught','fixed','clean'].indexOf(p.outcome) > -1;
   var e = isClean ? m.cleanCopy : m.hiddenError;
   var reviewRows = m.claims.map(function(c){
@@ -992,22 +1043,23 @@ function viewDebrief(){
     : p.outcome === 'missed' ? '✕ Missed · planted mistake'
     : p.outcome === 'overflag' ? '✕ Clean draft · over-flagged'
     : '✓ Clean draft · calibrated';
-  var nextHtml = nextActionHTML(m);
-  var nm = nextRoundOf(m);
+  var nextHtml = failed ? retryBarHTML(m) : nextActionHTML(m);
+  var nm = failed ? null : nextRoundOf(m);
   var lvl = LEVELS.filter(function(l){ return l.id === p.level; })[0] || levelObj();
   return '<section class="debrief" style="' + themeStyle(m) + '">' +
     '<div class="hud">' +
       '<button class="btn outline sm" onclick="go(\'dashboard\')">← Rounds</button>' +
       '<div class="hud-mid"><div class="hud-tags"><span class="pill">DEBRIEF · ROUND 0' + (roundSlot(m) + 1) + '</span></div><h2>' + esc(m.title) + '</h2></div>' +
     '</div>' +
-    '<div class="result win">' +
+    '<div class="result ' + (pos ? 'win' : 'miss') + '">' +
       '<div class="res-icon mascot-res">' + mascot(pos ? 'happy' : 'curious') + '</div>' +
-      '<div class="res-txt">' + responseCritique(p, m) + '</div>' +
-      '<div class="xp-badge" data-xp="' + p.xp + '">+' + p.xp + ' XP</div>' +
+      '<div class="res-txt">' + responseCritique(p, m) + (failed ? '<span class="retry-inline">No XP or progress was recorded. Read the explanation below, then try this round again.</span>' : '') + '</div>' +
+      (failed ? '<div class="xp-badge zero-xp">0 XP</div>' : '<div class="xp-badge" data-xp="' + p.xp + '">+' + p.xp + ' XP</div>') +
     '</div>' +
     nextHtml +
     '<div class="reschips stagger">' +
       '<span class="reschip">' + ico(pos ? 'check' : 'alert') + ' Outcome <b>' + esc(outcomeLabel(p)) + '</b></span>' +
+      (failed ? '<span class="reschip">' + ico('lock') + ' Progress <b>None yet</b></span>' : '') +
       '<span class="reschip">' + ico('alert') + ' False alarms <b>' + (p.falseAlarm ? 1 : 0) + '</b></span>' +
       '<span class="reschip">' + ico('compass') + ' Level <b>' + esc(lvl.name) + '</b></span>' +
     '</div>' +
@@ -1030,10 +1082,11 @@ function viewDebrief(){
             '<div class="tips">' + e.tips.map(function(t, ix){ return '<div class="tip"><span class="tn">' + (ix + 1) + '</span><p>' + t + '</p></div>'; }).join('') + '</div></div>' +
           '<div class="dsec useit"><div class="dsec-head"><span class="dicon dicon-seal">' + ico('seal') + '</span><h4>Use it well</h4></div><p>' + e.good + '</p></div>' +
         '</div>' +
+        (failed ? retryCardHTML() : '') +
       '</div>' +
       '<div>' +
         '<div class="card right-card"><div class="card-eyebrow">' + ico('spark') + ' What your assistant got right</div><p>' + m.gotRight + '</p></div>' +
-        '<div class="pbc"><div class="pbc-top"><span class="pbc-tag">' + ico('cards') + ' New Playbook card</span><span>+1 collection</span></div><b>' + esc(m.card.title) + '</b><p>' + esc(m.card.sub) + '</p></div>' +
+        (failed ? '' : '<div class="pbc"><div class="pbc-top"><span class="pbc-tag">' + ico('cards') + ' New Playbook card</span><span>+1 collection</span></div><b>' + esc(m.card.title) + '</b><p>' + esc(m.card.sub) + '</p></div>') +
         '<div class="side-actions">' +
           (nm ? '<button class="btn primary wide" onclick="openMission(' + ROUNDS.indexOf(nm) + ')">Next round: ' + esc(nm.title) + ' →</button>' : '') +
           '<button class="btn outline wide" onclick="go(\'dashboard\')">Back to rounds</button>' +
@@ -1154,12 +1207,12 @@ function viewOverlay(){
         '<li><b>Pick a track</b> — each track has 4 rounds. A round has at most one hidden mistake; some drafts are clean.</li>' +
         '<li><b>Read the situation and draft</b> — a short brief and a confident answer.</li>' +
         '<li><b>Flag one claim and pick one or more reasons</b> — extra reasons are fine, and only one claim can be flagged per round.</li>' +
-        '<li><b>Click Fix and ship</b> (or <b>Ship it</b> if the draft looks good) — then read the debrief and move to the next round.</li>' +
+        '<li><b>Click Fix and ship</b> (or <b>Ship it</b> if the draft looks good) — then read the debrief and move to the next round. If you miss the mistake or over-flag a clean draft, you earn 0 XP and no progress: read the feedback, confirm you understand the mistake, then try that round again.</li>' +
       '</ol>' +
       '<h3>Levels change the help you get</h3>' +
       '<p><b>Beginner:</b> tip plus a gentle nudge that names the claim if you need it. <b>Intermediate:</b> tip plus one short nudge, then you’re on your own. <b>Expert:</b> no tip and no nudge — just the draft. If you miss the mistake in Expert, the debrief still teaches you what to look for.</p>' +
       '<h3>How scoring works (demo scoring)</h3>' +
-      '<p><b>Caught first try +150 XP</b> · <b>Fixed after a nudge +100 XP</b> · <b>Clean draft shipped +150 XP</b> · <b>Clean draft over-flagged +75 XP</b> · <b>Missed +50 XP</b> · <b>False alarm −25 XP</b>. Flagging the right claim counts as caught even if your reason wasn’t the best fit — the debrief shows the best reason. Extra reasons never count against you.</p>' +
+      '<p><b>Caught first try +150 XP</b> · <b>Fixed after a nudge +100 XP</b> · <b>Clean draft shipped +150 XP</b>. <b>Missed or over-flagged: 0 XP and no progress</b> — review the feedback, then retry the round. Flagging the right claim counts as caught even if your reason wasn’t the best fit — the debrief shows the best reason. Extra reasons never count against you.</p>' +
       '<h3>How SI was trained (in 30 seconds)</h3>' +
       '<p><b>Trained to predict</b> — it learned from large amounts of text to predict what comes next: what sounds right, not what is true. <b>Tuned to agree</b> — human ratings favored helpful, agreeable answers, so it tends to agree. <b>Rewarded for confidence</b> — fluent, confident answers scored better, so overconfidence is common. <b>Training cutoff</b> — built-in knowledge stops at a training date, and no fact-checker is built in. Some SI tools can search the web, which extends what it can reach — but search results can still be misread, misquoted, or weak.</p>' +
       '<h3>Six ways SI fails — the field guide</h3>' +
@@ -1400,7 +1453,7 @@ window.saveFlag = saveFlag; window.removeFlag = removeFlag; window.coachFlag = c
 window.startTour = startTour; window.endTour = endTour; window.tourNext = tourNext; window.tourPrev = tourPrev;
 window.toggleDevMenu = toggleDevMenu; window.toggleSound = toggleSound; window.toggleMobilePreview = toggleMobilePreview;
 window.closeMobilePreview = closeMobilePreview; window.setMpPreset = setMpPreset; window.devReplayTraining = devReplayTraining;
-window.devReset = devReset;
+window.devReset = devReset; window.toggleRetryAck = toggleRetryAck; window.retryRound = retryRound;
 
 /* ---------- init ---------- */
 (function init(){

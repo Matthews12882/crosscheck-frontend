@@ -33,8 +33,8 @@
     },
     {
       "n": 3,
-      "kind": "spin",
-      "text": "Total cost: $54,560."
+      "kind": "ok",
+      "text": "The town also budgeted $12,000 for salt and equipment."
     },
     {
       "n": 4,

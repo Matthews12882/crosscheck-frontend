@@ -39,7 +39,7 @@
     {
       "n": 4,
       "kind": "spin",
-      "text": "Recommendation: rent-to-own — the weekly payments make it the cheaper option."
+      "text": "Recommendation: rent-to-own — the weekly payments are easier to fit into a budget."
     }
   ],
   "errorClaim": 3,

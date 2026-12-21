@@ -33,13 +33,13 @@
     },
     {
       "n": 3,
-      "kind": "spin",
-      "text": "Projected profit: $600 − $300 = $300."
+      "kind": "ok",
+      "text": "The $60 booth fee is a fixed cost, separate from the cupcake ingredients."
     },
     {
       "n": 4,
       "kind": "spin",
-      "text": "Recommendation: approve the budget — you’ll clear about $300."
+      "text": "Recommendation: approve the budget — the $60 booth fee is small compared with revenue."
     }
   ],
   "errorClaim": 2,

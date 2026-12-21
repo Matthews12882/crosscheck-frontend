@@ -24,12 +24,12 @@
     {
       "n": 1,
       "kind": "error",
-      "text": "A 2023 Metro Transit study of 18 cities found that late-night bus routes cut downtown car traffic by 22% — I don’t have a link to the report, but the figure is widely cited."
+      "text": "Late-night bus routes cut downtown car traffic by 22%, according to a 2023 Metro Transit study of 18 cities. I don’t have a link to the report, but the figure is widely cited."
     },
     {
       "n": 2,
       "kind": "ok",
-      "text": "Late-night service mainly helps shift workers and students who have few other options."
+      "text": "Late-night service mainly helps shift workers get to and from jobs and students who have few other options."
     },
     {
       "n": 3,
