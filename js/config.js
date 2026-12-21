@@ -1,6 +1,6 @@
 /* Shared app configuration: tracks, levels, flag reasons, and Playbook cards. */
 (function(){
-  window.SUPERVISOR_TRACKS = [
+  window.CROSSCHECK_TRACKS = [
   {
     "id": "government",
     "who": "Government worker",
@@ -44,7 +44,7 @@
     }
   }
 ];
-  window.SUPERVISOR_LEVELS = [
+  window.CROSSCHECK_LEVELS = [
   {
     "id": "beginner",
     "name": "Beginner",
@@ -85,9 +85,9 @@
     "help": "No tips, no hints"
   }
 ];
-  window.SUPERVISOR_REASONS = ["Agrees too easily","Overstated","Vague source","Numbers or comparison off","Opinion as fact","Other"];
-  window.SUPERVISOR_REASON_ICONS = ["heart","megaphone","nosearch","calc","quote","dots"];
-  window.SUPERVISOR_CARDS = [
+  window.CROSSCHECK_REASONS = ["Agrees too easily","Overstated","Vague source","Numbers or comparison off","Opinion as fact","Other"];
+  window.CROSSCHECK_REASON_ICONS = ["heart","megaphone","nosearch","calc","quote","dots"];
+  window.CROSSCHECK_CARDS = [
   {
     "id": "primary",
     "icon": "file",

@@ -1,6 +1,6 @@
 /* The Snow Removal Budget — government round 4.
    Planted mistakes are fiction inside the draft; debrief facts and citations require Team Leader review before classroom use. */
-(window.SUPERVISOR_ROUNDS = window.SUPERVISOR_ROUNDS || []).push({
+(window.CROSSCHECK_ROUNDS = window.CROSSCHECK_ROUNDS || []).push({
   "id": "g3",
   "clean": false,
   "track": "government",

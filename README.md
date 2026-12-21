@@ -1,9 +1,9 @@
 # Presidential SI Challenge 2026 — Frontend
 
-**The Supervisor** — a short SI supervision game built for the Presidential SI Challenge 2026 (Trailblazer Track).
+**CrossCheck** — a short SI supervision game built for the Presidential SI Challenge 2026 (Trailblazer Track).
 
-- Backend repository: https://github.com/Matthews12882/presidential-si-challenge-2026-backend
-- GitHub: https://github.com/Matthews12882/presidential-si-challenge-2026-frontend
+- Backend repository: https://github.com/Matthews12882/crosscheck-backend
+- GitHub: https://github.com/Matthews12882/crosscheck-frontend
 
 This repo is a **static site** (no build step, no server, no dependencies). Deploy it directly with **Cloudflare Pages**.
 
@@ -12,7 +12,7 @@ This repo is a **static site** (no build step, no server, no dependencies). Depl
 ## Deploy on Cloudflare Pages
 
 1. Cloudflare Dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
-2. Pick `Matthews12882/presidential-si-challenge-2026-frontend`, branch `main`.
+2. Pick `Matthews12882/crosscheck-frontend`, branch `main`.
 3. Framework preset: **None**. Build command: **(leave blank)**. Build output directory: **`/`** (repository root — `index.html` is at the root).
 4. Deploy. All paths are relative, so it works at `*.pages.dev` or a custom domain.
 
@@ -42,7 +42,7 @@ python3 -m http.server 8765
 6. **Mission (no chat / no "Challenge & check" in MVP)** — read the situation + the SI assistant's draft, **flag one claim**, **pick one or more reasons** (extra reasons are fine; only one `bestReason` per round is highlighted in the debrief), then click **Fix and ship** — or **Ship it** if the draft looks good. Each error round has at most one planted mistake and each track has one **clean** round with zero mistakes (`0 or 1 mistake`, never spoiled as always exactly one). A first-round 3-step guided tour auto-starts for Beginner only; the Guide button replays it.
 7. **Debrief** — stamp (`CAUGHT / FIXED / MISSED / CLEAN / OVER-FLAGGED`), XP, a reason-feedback card (right claim always counts as caught; if the best reason wasn't picked the debrief explains it wasn't a 100% reason match and names the best reason), planted-mistake / clean card with the Playbook rule, claim-by-claim review, "What happened / Why SI does it / How to prevent or reduce / Use it well", what the assistant got right, Playbook unlock, and a prominent **Next round** bar at the top (plus a bottom button).
 8. **Supervision Report Card** — rank/stars/XP, tiles (errors caught first try, fixed after a nudge, false alarms, rounds shipped), first-try detection + calibration bars, next skill, Playbook collection, honest-limits note.
-9. **Playbook** (12 cards, one per round) and **How to play / Privacy** overlays. Anonymous, browser-local progress via `localStorage` key `supervisor-frontend-v1`; light/dark theme toggle; no network calls.
+9. **Playbook** (12 cards, one per round) and **How to play / Privacy** overlays. Anonymous, browser-local progress via `localStorage` key `crosscheck-frontend-v1`; light/dark theme toggle; no network calls.
 
 ### Scoring (demo scoring, max 150/round, 1800 total)
 
@@ -59,7 +59,7 @@ python3 -m http.server 8765
 
 ### Mascot
 
-One mascot: **Checky**, the lightbulb supervisor (implemented per the `mascot.md` handoff in the project workspace — states `ready / curious / happy / confident / oops`, plus the compact bulb+check mark for slots under 48px like the topbar logo/favicon). Checky is the student's coach, **not** the SI assistant. SVG only, no emoji. Mascot lives in `js/mascot.js`.
+One mascot: **Checky**, the CrossCheck lightbulb mascot (implemented per the `mascot.md` handoff in the project workspace — states `ready / curious / happy / confident / oops`, plus the compact bulb+check mark for slots under 48px like the topbar logo/favicon). Checky is the student's coach, **not** the SI assistant. SVG only, no emoji. Mascot lives in `js/mascot.js`.
 
 ---
 
@@ -83,7 +83,7 @@ frontend/
 └── README.md
 ```
 
-Each round file is a classic script that registers one round object onto `window.SUPERVISOR_ROUNDS`. Sample content data lives in `rounds/**`; shared presentation config lives in `js/config.js`. Planted mistakes are **fiction inside the draft** and labeled as such in every debrief; debrief facts/citations still need final fact-checking and Team Leader review before classroom use.
+Each round file is a classic script that registers one round object onto `window.CROSSCHECK_ROUNDS`. Sample content data lives in `rounds/**`; shared presentation config lives in `js/config.js`. Planted mistakes are **fiction inside the draft** and labeled as such in every debrief; debrief facts/citations still need final fact-checking and Team Leader review before classroom use.
 
 ---
 

@@ -1,6 +1,6 @@
 /* The Blood Pressure Question — everyday round 2.
    Planted mistakes are fiction inside the draft; debrief facts and citations require Team Leader review before classroom use. */
-(window.SUPERVISOR_ROUNDS = window.SUPERVISOR_ROUNDS || []).push({
+(window.CROSSCHECK_ROUNDS = window.CROSSCHECK_ROUNDS || []).push({
   "id": "a2",
   "clean": false,
   "track": "everyday",

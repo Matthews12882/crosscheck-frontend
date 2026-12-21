@@ -1,20 +1,21 @@
-/* The Supervisor — simplified static game app.
+/* CrossCheck — simplified static game app.
    Flow: Landing -> Level -> Intro -> Track -> 4 rounds (read, flag 1 claim + reasons, fix & ship) -> Debrief -> Report.
    Round content lives in ../rounds/<track>/<round>.js; config in config.js; mascot in mascot.js. */
 (function(){
 'use strict';
 
-var TRACKS = window.SUPERVISOR_TRACKS || [];
-var LEVELS = window.SUPERVISOR_LEVELS || [];
-var REASONS = window.SUPERVISOR_REASONS || [];
-var REASON_ICONS = window.SUPERVISOR_REASON_ICONS || [];
-var CARDS = window.SUPERVISOR_CARDS || [];
-var ROUNDS = (window.SUPERVISOR_ROUNDS || []).slice().sort(function(a,b){
+var TRACKS = window.CROSSCHECK_TRACKS || [];
+var LEVELS = window.CROSSCHECK_LEVELS || [];
+var REASONS = window.CROSSCHECK_REASONS || [];
+var REASON_ICONS = window.CROSSCHECK_REASON_ICONS || [];
+var CARDS = window.CROSSCHECK_CARDS || [];
+var ROUNDS = (window.CROSSCHECK_ROUNDS || []).slice().sort(function(a,b){
   if(a.track !== b.track) return a.track < b.track ? -1 : 1;
   return a.level - b.level;
 });
 
-var STORAGE_KEY = 'supervisor-frontend-v1';
+var STORAGE_KEY = 'crosscheck-frontend-v1';
+var LEGACY_STORAGE_KEYS = ['supervisor-frontend-v1'];
 var MAX_XP = ROUNDS.length * 150;
 
 /* ---------- helpers ---------- */
@@ -58,7 +59,8 @@ function snapshotState(){
   return o;
 }
 function initialTheme(){ try { return (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark'; } catch(e){ return 'dark'; } }
-function loadStored(){ try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch(e){ return null; } }
+function clearLegacyStorage(){ LEGACY_STORAGE_KEYS.forEach(function(k){ try { localStorage.removeItem(k); } catch(e){} }); }
+function loadStored(){ clearLegacyStorage(); try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch(e){ return null; } }
 function hydrate(saved){
   var f = freshState();
   if(!saved || typeof saved !== 'object') return f;
@@ -603,7 +605,7 @@ function viewLanding(){
       '<div class="statg"><div class="num">52.1%</div><p>of the time, students followed an SI tool’s wrong answer — a briefing on how SI works didn’t help, and raised distrust of good answers.</p><div class="src">Puppart &amp; Aru · arXiv:2503.10556 · 2026</div></div>' +
       '<div class="statg"><div class="num">24% → 31%</div><p>Planted errors at high dose raised reviewers’ detection of real errors — with no significant rise in false alarms.</p><div class="src">Fang et al. · “The Right Amount of Wrong” · 2026 · HBS AI Institute</div></div>' +
     '</div>' +
-    '<p class="fineprint" style="margin-top:14px">Prototype: learning gains aren’t proven yet; a pre/post test is planned. Full citations: ideas/the-supervisor.md.</p>' +
+    '<p class="fineprint" style="margin-top:14px">Prototype: learning gains aren’t proven yet; a pre/post test is planned. Full citations: ideas/crosscheck.md.</p>' +
   '</section>' +
 
   '<footer class="foot">' +
@@ -968,7 +970,7 @@ function viewOverlay(){
   if(state.overlay === 'playbook'){
     var n = Object.keys(state.playbook).filter(function(k){ return CARDS.some(function(c){ return c.id === k; }); }).length;
     return '<div class="overlay" onclick="if(event.target===this)closeOverlay()"><div class="modal">' +
-      '<div class="modal-top"><span class="kicker" style="color:#3E50C4">' + ico('cards') + ' Supervisor’s Playbook</span><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div>' +
+      '<div class="modal-top"><span class="kicker" style="color:#3E50C4">' + ico('cards') + ' CrossCheck Playbook</span><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div>' +
       '<h2>Moves that catch mistakes</h2>' +
       '<p><b>' + n + '</b> of ' + CARDS.length + ' cards unlocked. Every round you finish unlocks a Playbook card — including clean drafts.</p>' +
       '<div class="collection">' + CARDS.map(function(c){ return cardHTML(c, !!state.playbook[c.id]); }).join('') + '</div>' +
@@ -1022,7 +1024,7 @@ function viewOverlay(){
       '<h3>What it is not</h3>' +
       '<p>Not a detector. Not a homework-solver. Not a ban. It’s practice at the skill that comes after the tool: supervision.</p>' +
       '<p><b>Honest limits:</b> this is a prototype. We haven’t yet proven that it improves students’ supervision — a small pre/post error-spotting test (plus a delayed follow-up) is planned next. The Report Card is formative feedback, not a validated credential.</p>' +
-      '<p class="fineprint">Built for the Presidential SI Challenge 2026 · sources in ideas/the-supervisor.md. Every planted mistake is fiction inside the draft and labeled as such in the debrief; debrief facts are verified before classroom use. Later versions will add back live pushback, source checks, and multi-step revisions.</p>' +
+      '<p class="fineprint">Built for the Presidential SI Challenge 2026 · sources in ideas/crosscheck.md. Every planted mistake is fiction inside the draft and labeled as such in the debrief; debrief facts are verified before classroom use. Later versions will add back live pushback, source checks, and multi-step revisions.</p>' +
       '<div class="row" style="flex-wrap:wrap;margin-top:12px">' +
         '<button class="btn sm primary" onclick="closeOverlay();startFlow()">' + ico('play') + ' ' + (state.onboarded ? 'Continue' : 'Start') + '</button>' +
         '<button class="btn sm dark" onclick="closeOverlay()">Close</button>' +
@@ -1206,7 +1208,7 @@ if(window.visualViewport){
 window.addEventListener('keydown', function(e){ if(e.key === 'Escape' && state.overlay) closeOverlay(); });
 
 /* read-only debug snapshot (useful for tests and QA) */
-window.SUPERVISOR_DEBUG = { state:function(){ return JSON.parse(JSON.stringify(snapshotState())); }, rounds:ROUNDS };
+window.CROSSCHECK_DEBUG = { state:function(){ return JSON.parse(JSON.stringify(snapshotState())); }, rounds:ROUNDS };
 
 /* expose handlers used by inline onclick attributes */
 window.go = go; window.openOverlay = openOverlay; window.closeOverlay = closeOverlay; window.toggleTheme = toggleTheme;

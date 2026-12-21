@@ -75,7 +75,7 @@
   window.mascot = function(state, decorative){
     state = state || 'ready';
     if(CHECKY_STATES.indexOf(state) === -1) state = 'ready';
-    var a11y = decorative ? ' aria-hidden="true"' : ' role="img" aria-label="Checky the supervisor mascot"';
+    var a11y = decorative ? ' aria-hidden="true"' : ' role="img" aria-label="Checky the CrossCheck mascot"';
     return '<svg class="mascot" viewBox="26 6 148 190" focusable="false"' + a11y + '>' +
       '<ellipse cx="100" cy="187" rx="38" ry="6" fill="' + CHECKY.ink + '" opacity=".13"/>' +
       rays(state) +
