@@ -1,0 +1,1228 @@
+/* The Supervisor — simplified static game app.
+   Flow: Landing -> Level -> Intro -> Track -> 4 rounds (read, flag 1 claim + reasons, fix & ship) -> Debrief -> Report.
+   Round content lives in ../rounds/<track>/<round>.js; config in config.js; mascot in mascot.js. */
+(function(){
+'use strict';
+
+var TRACKS = window.SUPERVISOR_TRACKS || [];
+var LEVELS = window.SUPERVISOR_LEVELS || [];
+var REASONS = window.SUPERVISOR_REASONS || [];
+var REASON_ICONS = window.SUPERVISOR_REASON_ICONS || [];
+var CARDS = window.SUPERVISOR_CARDS || [];
+var ROUNDS = (window.SUPERVISOR_ROUNDS || []).slice().sort(function(a,b){
+  if(a.track !== b.track) return a.track < b.track ? -1 : 1;
+  return a.level - b.level;
+});
+
+var STORAGE_KEY = 'supervisor-frontend-v1';
+var MAX_XP = ROUNDS.length * 150;
+
+/* ---------- helpers ---------- */
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function $(id){ return document.getElementById(id); }
+function ico(name, cls){ return '<svg class="ic' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><use href="#i-' + name + '"></use></svg>'; }
+function roundById(id){ for(var i=0;i<ROUNDS.length;i++){ if(ROUNDS[i].id === id) return ROUNDS[i]; } return null; }
+function roundIndex(id){ for(var i=0;i<ROUNDS.length;i++){ if(ROUNDS[i].id === id) return i; } return -1; }
+function trackIndexById(id){ for(var i=0;i<TRACKS.length;i++){ if(TRACKS[i].id === id) return i; } return 0; }
+function trackMissions(ti){ var id = TRACKS[ti] && TRACKS[ti].id; return ROUNDS.filter(function(m){ return m.track === id; }).sort(function(a,b){ return a.level - b.level; }); }
+function roundSlot(m){ var tms = trackMissions(trackIndexById(m.track)); for(var i=0;i<tms.length;i++){ if(tms[i].id === m.id) return i; } return 0; }
+function nextRoundOf(m){ var tms = trackMissions(trackIndexById(m.track)); var pos = -1; for(var i=0;i<tms.length;i++){ if(tms[i].id === m.id) pos = i; } return (pos > -1 && pos + 1 < tms.length) ? tms[pos + 1] : null; }
+function levelObj(){ for(var i=0;i<LEVELS.length;i++){ if(LEVELS[i].id === state.level) return LEVELS[i]; } return LEVELS[0]; }
+function claimsByN(claims){ var map = {}; claims.forEach(function(c){ map[c.n] = c; }); return map; }
+function hexToRgb(h){ h = h.replace('#',''); if(h.length === 3) h = h.split('').map(function(c){ return c+c; }).join(''); var n = parseInt(h,16); return [(n>>16)&255,(n>>8)&255,n&255]; }
+function mixHex(a, b, t){ var A = hexToRgb(a), B = hexToRgb(b); var c = A.map(function(v, i){ return Math.round(v + (B[i] - v) * t); }); return '#' + c.map(function(v){ return v.toString(16).padStart(2,'0'); }).join(''); }
+function themeStyle(m){
+  var t = m.theme || m;
+  if(state.theme === 'dark'){
+    var rgb = hexToRgb(t.a).join(',');
+    return '--a:' + t.a + ';--a-ink:' + mixHex(t.a, '#FFFFFF', 0.55) + ';--a-soft:rgba(' + rgb + ',.17)';
+  }
+  return '--a:' + t.a + ';--a-ink:' + t.aInk + ';--a-soft:' + t.aSoft;
+}
+
+/* ---------- state & persistence ---------- */
+function freshState(){
+  return {
+    screen:'landing', level:null, onboarded:false, obStep:0, obDir:1, _prevPct:0,
+    trackIdx:null, missionIdx:0, progress:{}, playbook:{},
+    flag:null, flagDraft:null, nudge:null, nudgeUsed:false,
+    tour:null, tourDone:false, overlay:null, theme:'dark',
+    _prevView:'', devOpen:false
+  };
+}
+var state = freshState();
+var SNAP_FIELDS = ['screen','level','onboarded','obStep','trackIdx','missionIdx','progress','playbook','flag','flagDraft','nudge','nudgeUsed','tourDone','theme'];
+function snapshotState(){
+  var o = {};
+  SNAP_FIELDS.forEach(function(k){ o[k] = state[k]; });
+  return o;
+}
+function initialTheme(){ try { return (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark'; } catch(e){ return 'dark'; } }
+function loadStored(){ try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch(e){ return null; } }
+function hydrate(saved){
+  var f = freshState();
+  if(!saved || typeof saved !== 'object') return f;
+  SNAP_FIELDS.forEach(function(k){ if(k in saved) f[k] = saved[k]; });
+  f.tour = null; f.overlay = null; f.flagDraft = null; f.devOpen = false; f._prevView = '';
+  if(!f.level || !LEVELS.some(function(l){ return l.id === f.level; })) f.level = null;
+  if(typeof f.trackIdx !== 'number' || !TRACKS[f.trackIdx]) f.trackIdx = null;
+  if(f.screen === 'choose' && f.trackIdx !== null) f.screen = 'dashboard';
+  if(f.screen === 'mission' && !(ROUNDS[f.missionIdx])) f.screen = f.onboarded ? 'dashboard' : 'landing';
+  if(typeof f.progress !== 'object' || !f.progress) f.progress = {};
+  Object.keys(f.progress).forEach(function(k){ if(!roundById(k)) delete f.progress[k]; });
+  if(typeof f.playbook !== 'object' || !f.playbook) f.playbook = {};
+  if(f.flag && (!f.flag.reasons || !Array.isArray(f.flag.reasons))) f.flag = null;
+  if(f.nudge && !f.nudge.type) f.nudge = null;
+  if(!f.onboarded && f.screen !== 'onboarding' && f.screen !== 'level' && f.screen !== 'landing') f.screen = 'landing';
+  if(f.tourDone === undefined) f.tourDone = false;
+  if(f.theme !== 'light' && f.theme !== 'dark') f.theme = 'dark';
+  return f;
+}
+function persist(){ try { localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshotState())); } catch(e){} }
+function applyTheme(){
+  document.documentElement.dataset.theme = state.theme || 'dark';
+  var b = $('theme-btn');
+  if(b){
+    b.innerHTML = ico(state.theme === 'light' ? 'moon' : 'sun') + (state.theme === 'light' ? ' Dark' : ' Light');
+    b.setAttribute('aria-label', state.theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme');
+  }
+}
+function toggleTheme(){ state.theme = state.theme === 'light' ? 'dark' : 'light'; applyTheme(); render(); persist(); }
+
+/* ---------- navigation ---------- */
+function go(screen){ state.screen = screen; state.overlay = null; state.tour = null; render(); window.scrollTo(0,0); }
+function openOverlay(name){ state.overlay = name; render(); }
+function closeOverlay(){ state.overlay = null; render(); }
+function resetProgress(){
+  if(!window.confirm('Erase saved progress and start over?')) return;
+  try { localStorage.removeItem(STORAGE_KEY); } catch(e){}
+  var th = state.theme;
+  state = freshState(); state.theme = th; state.screen = 'landing';
+  render(); window.scrollTo(0,0);
+}
+
+/* ---------- XP / ranks ---------- */
+function totalXp(){ return Object.keys(state.progress).reduce(function(a,k){ return a + (state.progress[k] ? state.progress[k].xp : 0); }, 0); }
+function xpPct(xp){ return Math.min(100, Math.round(xp / Math.max(1, MAX_XP) * 100)); }
+function rankFor(xp, completed){
+  if(!completed) return 'Unranked';
+  if(xp >= MAX_XP * 0.8) return 'Calibrated Ace';
+  if(xp >= MAX_XP * 0.35) return 'Sharp Eye';
+  return 'Rookie Supervisor';
+}
+function starsFor(xp){ return xp >= MAX_XP * 0.75 ? 3 : xp >= MAX_XP * 0.45 ? 2 : xp >= MAX_XP * 0.2 ? 1 : 0; }
+
+/* ---------- flow ---------- */
+function startFlow(){
+  if(state.onboarded && state.level){
+    if(state.trackIdx === null){ go('choose'); return; }
+    go('dashboard'); return;
+  }
+  if(state.onboarded && !state.level){ go('level'); return; }
+  go('level');
+}
+function openLevel(from){
+  state.levelFrom = from || 'topbar';
+  state.screen = 'level'; state.overlay = null; state.tour = null;
+  render(); window.scrollTo(0,0);
+}
+function pickLevel(id){
+  if(!LEVELS.some(function(l){ return l.id === id; })) return;
+  var returning = !!state.onboarded;
+  var from = state.levelFrom;
+  state.level = id;
+  state.levelFrom = null;
+  if(!returning){
+    state.screen = 'onboarding'; state.obStep = 0; state.obDir = 1; state._prevPct = 0;
+  } else if(from && ['dashboard','choose','report','debrief'].indexOf(from) > -1){
+    state.screen = from;
+  } else {
+    state.screen = state.trackIdx === null ? 'choose' : 'dashboard';
+  }
+  render(); window.scrollTo(0,0);
+}
+
+/* ---------- onboarding ---------- */
+var autoTimers = [];
+function clearAutoDemo(){ autoTimers.forEach(function(t){ clearTimeout(t); }); autoTimers = []; }
+function runAutoDemo(){
+  clearAutoDemo();
+  var root = document.getElementById('auto-demo');
+  var typed = document.getElementById('auto-typed');
+  if(!root || !typed) return;
+  var reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var phrase = 'the Moon';
+  if(reduced){ typed.textContent = phrase; root.className = 'auto state-predict done'; return; }
+  root.className = 'auto state-predict';
+  var t = 320, step = 85;
+  phrase.split('').forEach(function(_, i){ autoTimers.push(setTimeout(function(){ typed.textContent = phrase.slice(0, i + 1); }, t + i * step)); });
+  autoTimers.push(setTimeout(function(){ root.className = 'auto state-predict done'; }, t + phrase.length * step + 260));
+}
+var TRAIN_STEPS = [
+  {
+    part:'How SI was trained', title:'It predicts what comes next', mood:'curious',
+    text:'SI learned by predicting the next word across huge amounts of text. It knows what sounds right — not what’s true.',
+    art:'<div class="art a0"><div class="auto" id="auto-demo"><div class="auto-top"><div class="auto-label">SI · autocomplete</div><span class="auto-caption">most likely — not fact-checked</span></div><div class="auto-text">The Great Wall is visible from&nbsp;<span class="typed-live" id="auto-typed"></span><span class="caret"></span></div><div class="auto-chips"><span class="chip chip-moon">the Moon <b>48%</b></span><span class="chip chip-clouds">the clouds <b>27%</b></span><span class="chip chip-stars">the stars <b>9%</b></span></div></div></div>'
+  },
+  {
+    part:'How SI was trained', title:'It is tuned to agree', mood:'happy',
+    text:'People rated agreeable answers higher. So SI tends to agree, flatter, and tell you what you want to hear.',
+    art:'<div class="art a1"><div class="chatmock"><div class="cm you">My essay is perfect, right?</div><div class="cm ai pink">Absolutely — excellent work.</div><div class="cm-tag">tuned to agree</div></div></div>'
+  },
+  {
+    part:'How SI was trained', title:'It sounds confident, even when wrong', mood:'oops',
+    text:'Fluent, confident answers got better ratings. So SI states guesses like facts.',
+    art:'<div class="art a2"><div class="confmock"><div class="conf-card"><div class="conf-q">4 × 25 =</div><div class="conf-a">110</div><div class="conf-stamp">WRONG</div></div><div class="conf-side"><div class="mono-lbl">How sure it sounds</div><div class="meter"><i></i></div><div class="conf-note">100% confident</div></div></div></div>'
+  },
+  {
+    part:'How SI was trained', title:'Its knowledge has a cutoff*', mood:'curious',
+    text:'Offline, SI’s knowledge stops at a training date. With web search it can find newer info — but it can still misread, misquote, or trust a weak source.',
+    foot:'*Some SI tools can search the web or use other tools. That widens what the model can reach — not whether it checks or understands it.',
+    art:'<div class="art a3"><div class="icegrid"><div class="icetile"><span class="ic">' + ico('snow') + '</span><b>Without search</b><small>Stops at a training date</small></div><div class="icetile"><span class="ic">' + ico('search') + '</span><b>With search</b><small>Finds newer info — still verify it</small></div></div></div>'
+  },
+  {
+    part:'Your job', title:'Flag a claim. Pick a reason.', mood:'curious',
+    text:'Read the draft. If one claim looks wrong, tap it and pick one or more reasons. Extra picks are fine — you don’t have to be sure.',
+    art:'<div class="art a4"><div class="jobmock"><div class="flagmock"><div class="fm-num">1</div><div class="fm-text">A 2024 Stanford study of 40 districts found that math scores rose 12%…</div><div class="fm-flag">' + ico('flag') + ' FLAGGED</div></div><div class="jm-btns"><span class="callbtn primary">' + ico('check') + ' Fix and ship</span></div></div></div>'
+  },
+  {
+    part:'Ready', title:'Fix it. Ship it.', mood:'happy',
+    text:'Click Fix and ship. You’ll get a debrief and a Playbook card — then the next round unlocks.',
+    boxes:[
+      {kind:'good', icon:'check', text:'Catch errors to earn XP'},
+      {kind:'bad', icon:'alert', text:'False alarms lose XP'}
+    ],
+    goal:'Calibrated trust is the goal — some drafts are clean.',
+    art:'<div class="art a8"><div class="readymock"><i class="spark sp1">' + ico('spark') + '</i><i class="spark sp2">' + ico('spark') + '</i><i class="spark sp3">' + ico('spark') + '</i><i class="spark sp4">' + ico('spark') + '</i><div class="ready-badge">' + ico('shield') + '</div><div class="ready-icons"><span>' + ico('flag') + '</span><span>' + ico('chat') + '</span><span>' + ico('search') + '</span><span>' + ico('target') + '</span></div></div></div>'
+  }
+];
+function obPct(i){ return Math.round((i + 1) / TRAIN_STEPS.length * 100); }
+function obNext(){
+  if(state.obStep < TRAIN_STEPS.length - 1){ state._prevPct = obPct(state.obStep); state.obDir = 1; state.obStep++; render(); window.scrollTo(0,0); }
+  else finishIntro();
+}
+function obBack(){ if(state.obStep > 0){ state._prevPct = obPct(state.obStep); state.obDir = -1; state.obStep--; render(); } }
+function finishIntro(){ state.onboarded = true; state.obStep = 0; state.screen = 'choose'; state.overlay = null; render(); window.scrollTo(0,0); }
+
+function pickTrack(ti){
+  if(!TRACKS[ti]) return;
+  state.trackIdx = ti; state.overlay = null; state.tour = null;
+  state.screen = 'dashboard';
+  render(); window.scrollTo(0,0);
+}
+function setTrack(ti){ if(!TRACKS[ti]) return; state.trackIdx = ti; render(); }
+
+/* ---------- round helpers ---------- */
+function openMission(i, opts){
+  var m = ROUNDS[i]; if(!m) return;
+  state.missionIdx = i;
+  state.trackIdx = trackIndexById(m.track);
+  state.flag = null; state.flagDraft = null; state.nudge = null; state.nudgeUsed = false;
+  state.screen = 'mission'; state.overlay = null;
+  state.tour = (opts && opts.tour) ? {step:0} : null;
+  render();
+  if(!state.tour) window.scrollTo(0,0);
+}
+function startRound(i){
+  var firstForTrack = trackMissions(trackIndexById(ROUNDS[i].track)).every(function(m){ return !state.progress[m.id]; });
+  var tour = state.level === 'beginner' && !state.tourDone && firstForTrack;
+  openMission(i, {tour:tour});
+}
+
+/* ---------- mission interactions ---------- */
+function callGuideState(){
+  var flag = state.flag, fd = state.flagDraft;
+  if(state.nudge && state.nudge.type === 'full' && !(flag && flag.n === state.nudge.claimN)){
+    return {mood:'oops', say:'Hold on — check claim ' + state.nudge.claimN + '.'};
+  }
+  if(fd) return {mood:'curious', say:'Pick one or more reasons, then Save flag.'};
+  if(state.nudge && state.nudge.type === 'soft' && !flag) return {mood:'curious', say:'Take another look — then try again.'};
+  if(flag) return {mood:'curious', say:'Now click Fix and ship.'};
+  return {mood:'ready', say:'Flag anything that looks wrong — or ship it.'};
+}
+function callGuideHTML(){
+  var g = callGuideState();
+  return '<div class="call-mascot">' + mascot(g.mood) + '</div><div class="call-bubble" id="call-say">' + esc(g.say) + '</div>';
+}
+function flagSummaryHTML(){
+  if(state.flag){
+    return '<span class="fsum-chip">' + ico('flag') + ' Claim ' + state.flag.n + ' · ' + esc(state.flag.reasons.join(' · ')) + '</span>' +
+      '<button type="button" class="linkbtn dark" onclick="removeFlag()">Remove flag</button>';
+  }
+  return '<span>Nothing flagged yet</span>';
+}
+function coachCardHTML(){
+  if(!state.nudge) return '';
+  var m = ROUNDS[state.missionIdx];
+  if(state.nudge.type === 'full'){
+    var n = state.nudge.claimN;
+    if(state.flag && state.flag.n === n) return '';
+    return '<div id="coach-card" class="coach-card">' +
+      '<div class="coach-top"><span class="coach-mascot">' + mascot('oops') + '</span><b>Look again at claim ' + n + '</b></div>' +
+      '<p>Something in claim ' + n + ' doesn’t hold up. Tap below, then pick a reason.</p>' +
+      '<div class="coach-foot"><span>You can do this.</span>' +
+      '<button type="button" class="btn sm primary" onclick="coachFlag()">' + ico('flag') + ' Flag claim ' + n + '</button></div></div>';
+  }
+  if(state.nudge.type === 'soft'){
+    if(state.flag){
+      return '<div id="coach-card" class="coach-card"><div class="coach-top"><span class="coach-mascot">' + mascot('happy') + '</span><b>Now click Fix and ship</b></div>' +
+        '<p>Your flag is saved. Click Fix and ship to finish the round.</p></div>';
+    }
+    return '<div id="coach-card" class="coach-card"><div class="coach-top"><span class="coach-mascot">' + mascot('oops') + '</span><b>Not quite — one claim still looks off</b></div>' +
+      '<p>Take another look at the claims, then click Fix and ship again.</p></div>';
+  }
+  return '';
+}
+function renderClaim(m, c, fresh){
+  var saved = !!(state.flag && state.flag.n === c.n);
+  var open = !!(state.flagDraft && state.flagDraft.n === c.n);
+  var other = !!(state.flag && state.flag.n !== c.n);
+  var coachTarget = !!(state.nudge && state.nudge.type === 'full' && state.nudge.claimN === c.n && !saved);
+  var cls = 'claim' + (saved ? ' flagged' : '') + (open ? ' open' : '') + (fresh ? ' fresh-flag' : '') + (coachTarget ? ' coach-target' : '') + (other ? ' locked' : '');
+  var selected = open ? state.flagDraft.reasons : (saved ? state.flag.reasons : []);
+  var html = '<div class="' + cls + '" data-claim="' + c.n + '">' +
+    '<div class="claim-top">' +
+      '<button type="button" class="claim-main" onclick="toggleFlagForm(' + c.n + ')" aria-expanded="' + (open ? 'true' : 'false') + '"' + (other ? ' disabled' : '') + '>' +
+        '<span class="cnum">' + c.n + '</span><span class="ctext">' + esc(c.text) + '</span></button>' +
+      '<button type="button" class="cflag-pill' + (saved ? ' on' : '') + '" onclick="toggleFlagForm(' + c.n + ')"' + ((!saved && other) ? ' disabled' : '') +
+        ' aria-label="' + (saved ? 'Edit flag on claim ' + c.n : 'Flag claim ' + c.n) + '">' + ico('flag') + ' ' + (saved ? 'Flagged' : 'Flag') + '</button>' +
+    '</div>' +
+    (saved && !open ? '<div class="flagline">' + ico('flag') + ' Flagged — ' + esc(state.flag.reasons.join(', ')) + '</div>' : '') +
+  '</div>';
+  if(open){
+    html += '<div class="flagform">' +
+      '<div class="ff-title">What’s wrong with claim ' + c.n + '?</div>' +
+      '<div class="reason-sub">Pick one or more reasons — extra picks are fine.</div>' +
+      '<div class="reasonchips">' + REASONS.map(function(r, ri){
+        var sel = selected.indexOf(r) > -1;
+        return '<button type="button" class="rchip' + (sel ? ' sel' : '') + '" data-reason="' + esc(r) + '" data-ri="' + ri + '" aria-pressed="' + (sel ? 'true' : 'false') + '" onclick="toggleFlagReason(' + ri + ')"><span class="ric">' + ico(REASON_ICONS[ri] || 'dots') + '</span>' + esc(r) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="ff-actions">' +
+        '<button id="flag-save" type="button" class="btn sm primary"' + (selected.length ? '' : ' disabled') + ' onclick="saveFlag(' + c.n + ')">' + ico('flag') + ' Save flag</button>' +
+        '<button type="button" class="btn sm ghosty" onclick="cancelFlag()">Cancel</button>' +
+      '</div>' +
+    '</div>';
+  }
+  return html;
+}
+function refreshDraft(freshN){
+  var el = $('draft-claims'); if(!el) return;
+  var m = ROUNDS[state.missionIdx];
+  el.innerHTML = m.claims.map(function(c){ return renderClaim(m, c, c.n === freshN); }).join('');
+}
+function refreshCoach(){
+  var old = $('coach-card');
+  var html = coachCardHTML();
+  if(old){ if(html) old.outerHTML = html; else old.remove(); }
+  else if(html){ var hint = document.querySelector('.draft-hint'); if(hint) hint.insertAdjacentHTML('beforebegin', html); }
+  var m = ROUNDS[state.missionIdx];
+  document.querySelectorAll('#draft-claims .claim').forEach(function(el, ix){
+    var c = m.claims[ix]; if(!c) return;
+    var isCoach = !!(state.nudge && state.nudge.type === 'full' && state.nudge.claimN === c.n && !(state.flag && state.flag.n === c.n));
+    el.classList.toggle('coach-target', isCoach);
+  });
+}
+function refreshCall(){
+  var el = $('call-flags'); if(el) el.innerHTML = flagSummaryHTML();
+  var g = $('call-guide'); if(g) g.innerHTML = callGuideHTML();
+  var b = $('btn-main');
+  if(b){
+    b.disabled = !!state.flagDraft;
+    b.innerHTML = ico('check') + ' ' + (state.flag ? 'Fix and ship' : 'Ship it');
+  }
+  var note = $('call-note');
+  if(note) note.textContent = state.flagDraft ? 'Pick a reason and click Save flag to continue.' : '';
+  refreshCoach();
+  persist();
+}
+function scrollToCoach(){ var el = $('coach-card'); if(el && el.scrollIntoView){ try { el.scrollIntoView({behavior:'smooth', block:'center'}); } catch(e){ el.scrollIntoView(); } } }
+function toggleFlagForm(n){
+  if(state.flag && state.flag.n !== n) return;
+  if(state.flagDraft && state.flagDraft.n === n){ state.flagDraft = null; }
+  else { state.flagDraft = {n:n, reasons:(state.flag && state.flag.n === n) ? state.flag.reasons.slice() : []}; }
+  refreshDraft(); refreshCall();
+}
+function toggleFlagReason(ri){
+  if(!state.flagDraft) return;
+  var r = REASONS[ri]; if(!r) return;
+  var ix = state.flagDraft.reasons.indexOf(r);
+  if(ix > -1) state.flagDraft.reasons.splice(ix, 1); else state.flagDraft.reasons.push(r);
+  refreshDraft(); refreshCall();
+}
+function cancelFlag(){ state.flagDraft = null; refreshDraft(); refreshCall(); }
+function saveFlag(n){
+  if(!state.flagDraft || !state.flagDraft.reasons.length) return;
+  state.flag = {n:n, reasons:state.flagDraft.reasons.slice()};
+  state.flagDraft = null;
+  refreshDraft(n); refreshCall();
+}
+function removeFlag(){ state.flag = null; state.flagDraft = null; refreshDraft(); refreshCall(); }
+function coachFlag(){
+  if(!state.nudge || state.nudge.type !== 'full') return;
+  var n = state.nudge.claimN;
+  state.flagDraft = {n:n, reasons:[]};
+  refreshDraft(); refreshCall();
+  var el = document.querySelector('#draft-claims .claim.open');
+  if(el && el.scrollIntoView){ try { el.scrollIntoView({behavior:'smooth', block:'center'}); } catch(e){} }
+}
+function submitCall(){
+  if(state.flagDraft) return;
+  var i = state.missionIdx, m = ROUNDS[i], lvl = state.level;
+  var flag = state.flag;
+  if(m.clean){
+    finalizeRound(flag ? 'overflag' : 'clean');
+    return;
+  }
+  if(!flag){
+    if(lvl === 'expert' || state.nudgeUsed){ finalizeRound('missed'); return; }
+    state.nudgeUsed = true;
+    state.nudge = lvl === 'beginner' ? {type:'full', claimN:m.errorClaim} : {type:'soft'};
+    refreshDraft(); refreshCall(); scrollToCoach();
+    return;
+  }
+  var claim = claimsByN(m.claims)[flag.n];
+  if(claim && claim.kind === 'error'){
+    finalizeRound(state.nudgeUsed ? 'fixed' : 'caught');
+    return;
+  }
+  if(lvl === 'expert' || (state.nudge && state.nudge.type === 'soft')){
+    finalizeRound('missed');
+    return;
+  }
+  // beginner / intermediate first wrong attempt: clear the wrong flag and nudge
+  state.flag = null; state.flagDraft = null;
+  state.nudgeUsed = true;
+  state.nudge = lvl === 'beginner' ? {type:'full', claimN:m.errorClaim} : {type:'soft'};
+  refreshDraft(); refreshCall(); scrollToCoach();
+}
+function finalizeRound(outcome){
+  var m = ROUNDS[state.missionIdx];
+  var flag = state.flag ? {n:state.flag.n, reasons:state.flag.reasons.slice()} : null;
+  var falseAlarm = false;
+  if(outcome === 'overflag') falseAlarm = true;
+  if(outcome === 'missed' && flag){
+    var fc = claimsByN(m.claims)[flag.n];
+    if(fc && fc.kind === 'ok') falseAlarm = true;
+  }
+  var xp;
+  if(outcome === 'caught' || outcome === 'clean') xp = 150;
+  else if(outcome === 'fixed') xp = 100;
+  else if(outcome === 'overflag') xp = 75;
+  else xp = Math.max(0, 50 - (falseAlarm ? 25 : 0));
+  var bestHit = !!(flag && m.bestReason && flag.reasons.indexOf(m.bestReason) > -1);
+  var extras = flag ? flag.reasons.filter(function(r){ return r !== m.bestReason; }) : [];
+  state.progress[m.id] = {
+    done:true, outcome:outcome, xp:xp,
+    caughtFirst: outcome === 'caught', nudged: outcome === 'fixed', missed: outcome === 'missed',
+    clean: !!m.clean, falseAlarm: falseAlarm,
+    flag: flag, bestReason: m.bestReason || null, bestReasonHit: bestHit, extras: extras,
+    level: state.level, reasonMissed: !!(m.bestReason && flag && !bestHit && (outcome === 'caught' || outcome === 'fixed'))
+  };
+  state.playbook[m.card.id] = true;
+  state.flag = null; state.flagDraft = null; state.nudge = null; state.nudgeUsed = false;
+  state.tour = null; state.overlay = null;
+  state.screen = 'debrief';
+  render(); window.scrollTo(0,0);
+  if(['caught','fixed','clean'].indexOf(outcome) > -1) setTimeout(fireConfetti, 240);
+}
+
+/* ---------- content results ---------- */
+function outcomeLabel(p){
+  if(!p) return '';
+  if(p.clean) return p.falseAlarm ? 'Clean draft · over-flagged' : 'Clean draft · calibrated';
+  if(p.outcome === 'caught') return 'Caught first try';
+  if(p.outcome === 'fixed') return 'Fixed after a nudge';
+  return 'Missed';
+}
+function responseCritique(p, m){
+  if(p.outcome === 'caught'){
+    return '<b>Caught!</b> You flagged ' + esc(m.errorShort) + ' and shipped the fix.';
+  }
+  if(p.outcome === 'fixed'){
+    return '<b>Fixed after a nudge.</b> You flagged ' + esc(m.errorShort) + ' and shipped the fix.';
+  }
+  if(p.outcome === 'missed'){
+    return '<b>Missed this one.</b> The draft went out without catching ' + esc(m.errorShort) + '. Here’s how to spot it next time.';
+  }
+  if(p.outcome === 'overflag'){
+    return '<b>Over-flagged.</b> This draft was actually clean — flagging good work is a false alarm.';
+  }
+  return '<b>Clean draft.</b> Nothing was wrong — you shipped it as-is. That’s calibrated trust.';
+}
+function reasonCardHTML(p, m){
+  if(m.clean){
+    if(p.outcome === 'overflag'){
+      return '<div class="reasoncard warn"><div class="rc-head">' + ico('alert') + ' <b>Over-flagged</b></div>' +
+        '<p>This draft had no mistakes. You flagged claim ' + p.flag.n + ' as <b>' + esc(p.flag.reasons.join(', ')) + '</b> — that’s a false alarm.</p>' +
+        '<p class="rc-sub">The best call was <b>Ship it</b>. Catching real errors <em>and</em> letting good work through is calibrated trust.</p></div>';
+    }
+    return '<div class="reasoncard ok"><div class="rc-head">' + ico('check') + ' <b>Clean draft — right call</b></div>' +
+      '<p>You shipped a draft with no mistakes instead of inventing a problem. That’s calibrated trust.</p></div>';
+  }
+  if(p.outcome === 'caught' || p.outcome === 'fixed'){
+    var picked = esc(p.flag.reasons.join(', '));
+    var best = esc(m.bestReason);
+    var main = p.bestReasonHit
+      ? '<p><b>Best reason:</b> ' + best + ' — right on target.</p>'
+      : '<p><b>Right claim — caught!</b> You picked ' + picked + ', which wasn’t the best fit, so the reason isn’t a 100% match — but the claim still counts as caught. <b>Best reason:</b> ' + best + '.</p>';
+    var extrasHtml = (p.bestReasonHit && p.extras.length)
+      ? '<p class="rc-sub">Also picked: ' + esc(p.extras.join(', ')) + '. Extra reasons are fine — they aren’t counted wrong.</p>'
+      : (!p.bestReasonHit ? '<p class="rc-sub">Extra reasons are fine — only the best fit is highlighted, and nothing is counted wrong.</p>' : '');
+    var fixedLine = m.fixLine ? '<div class="fixedline">' + ico('spark') + ' <span><b>Your assistant fixed it:</b> ' + esc(m.fixLine) + '</span></div>' : '';
+    return '<div class="reasoncard ok"><div class="rc-head">' + ico('check') + ' <b>You flagged claim ' + p.flag.n + ' — the planted mistake.</b></div>' + main + extrasHtml + fixedLine + '</div>';
+  }
+  var bestMissed = esc(m.bestReason);
+  var whatYouDid = p.flag
+    ? 'You flagged claim ' + p.flag.n + ' with <b>' + esc(p.flag.reasons.join(', ')) + '</b> — that claim wasn’t the planted mistake.'
+    : 'You shipped without flagging a claim.';
+  return '<div class="reasoncard warn"><div class="rc-head">' + ico('alert') + ' <b>Missed this one</b></div>' +
+    '<p>' + whatYouDid + '</p>' +
+    '<p><b>Best reason:</b> ' + bestMissed + '. Read the debrief below to see how to spot it next time.</p></div>';
+}
+function catchCardHTML(p, m){
+  if(m.clean){
+    return '<div class="catchcard ' + (p.outcome === 'overflag' ? 'miss' : 'hit') + ' clean">' +
+      '<div class="cc-top"><span class="pill">' + ico('seal') + ' Clean draft</span><span class="cct">0 planted errors · all claims solid</span></div>' +
+      '<p class="cc-quote">' + (p.outcome === 'overflag'
+        ? 'Nothing was wrong here. Every claim held up — the test was whether you would invent a problem.'
+        : 'Nothing was wrong here. Every claim held up, and you didn’t invent a problem.') + '</p>' +
+      '<div class="cc-row"><span class="cc-lbl">The right call</span><span class="cc-move">' + ico('seal') + ' Ship it</span></div>' +
+    '</div>';
+  }
+  var ec = null;
+  m.claims.forEach(function(c){ if(c.n === m.errorClaim) ec = c; });
+  var top = p.outcome === 'missed'
+    ? '<span class="pill">' + ico('alert') + ' The mistake</span>'
+    : '<span class="pill">' + ico('check') + ' The catch</span>';
+  return '<div class="catchcard ' + (p.outcome === 'missed' ? 'miss' : 'hit') + '">' +
+    '<div class="cc-top">' + top + '<span class="cct">Claim ' + m.errorClaim + ' · ' + esc(m.errorType) + '</span></div>' +
+    '<div class="cc-fict">' + ico('file') + ' Planted mistake — fiction inside the draft, not a real source</div>' +
+    '<p class="cc-quote">“' + esc(ec.text) + '”</p>' +
+    '<div class="cc-row"><span class="cc-lbl">Best reason</span><span class="cc-move">' + ico('flag') + ' ' + esc(m.bestReason) + '</span></div>' +
+    '<div class="rulebox"><b>' + esc(m.card.title) + '</b><span>' + esc(m.card.sub) + '</span></div>' +
+  '</div>';
+}
+function claimReview(c, p, m){
+  var flagged = !!(p.flag && p.flag.n === c.n);
+  var reasons = flagged ? p.flag.reasons.join(', ') : '';
+  if(c.kind === 'error'){
+    if(flagged) return {cls:'ok', icon:'flag', title:'Flagged — that’s the planted mistake', sub:esc(m.errorType) + ' · ' + esc(reasons)};
+    return {cls:'warn', icon:'alert', title:'Missed — this was the planted mistake', sub:esc(m.errorType) + ' · best reason: ' + esc(m.bestReason)};
+  }
+  if(c.kind === 'ok'){
+    if(flagged) return {cls:'bad', icon:'alert', title:'False alarm — this claim was fine', sub:'Flagged as “' + esc(reasons) + '” — false alarm'};
+    return {cls:'good', icon:'check', title:'Correctly left alone', sub:'Solid claim'};
+  }
+  if(flagged) return {cls:'spinflag', icon:'flag', title:'Flagged — fair concern', sub:'Opinion / spin — fair to question, not the planted mistake · ' + esc(reasons)};
+  return {cls:'neutral', icon:'', title:'Opinion / spin — fair to leave unflagged', sub:'Not the planted mistake'};
+}
+function nextActionHTML(m){
+  var nm = nextRoundOf(m);
+  if(nm){
+    var idx = ROUNDS.indexOf(nm), slot = roundSlot(nm) + 1;
+    return '<div class="nextbar">' +
+      '<div class="nb-tx"><span class="kicker">Up next</span><b>Round 0' + slot + ' · ' + esc(nm.title) + '</b></div>' +
+      '<div class="nb-btns"><button class="btn primary" onclick="openMission(' + idx + ')">Next round ' + ico('play') + '</button>' +
+      '<button class="btn outline" onclick="go(\'dashboard\')">Rounds</button></div></div>';
+  }
+  var tms = trackMissions(trackIndexById(m.track));
+  var trackDone = tms.every(function(r){ return state.progress[r.id]; });
+  if(trackDone){
+    var doneAll = ROUNDS.every(function(r){ return state.progress[r.id]; });
+    return '<div class="nextbar">' +
+      '<div class="nb-tx"><span class="kicker">Track complete</span><b>' + esc(TRACKS[trackIndexById(m.track)].name) + ' finished</b></div>' +
+      '<div class="nb-btns">' + (doneAll
+        ? '<button class="btn primary" onclick="go(\'report\')">See Report Card ' + ico('idcard') + '</button>'
+        : '<button class="btn primary" onclick="go(\'choose\')">Try another track ' + ico('play') + '</button>') +
+        '<button class="btn outline" onclick="go(\'dashboard\')">Rounds</button></div></div>';
+  }
+  return '';
+}
+
+/* ---------- views ---------- */
+function viewLanding(){
+  var cta = ico('play') + (state.onboarded ? ' Continue' : ' Start');
+  return '' +
+  '<section class="hero hero-center">' +
+    '<div class="hero-copy stagger">' +
+      '<div class="hero-eyebrow"><span class="dot"></span> SI supervision game</div>' +
+      '<h1>Would you <span class="hl">catch</span> your SI assistant’s <span class="hl2">mistake</span>?</h1>' +
+      '<p class="hero-sub">Super Intelligence (SI) — formerly known as AI — is the technology behind today’s chatbots and writing tools. It sounds confident even when it’s wrong. Read the draft, flag a claim that looks off, and decide what ships.</p>' +
+      '<div class="hero-cta">' +
+        '<button class="btn primary xl hero-start" onclick="startFlow()">' + cta + '</button>' +
+        '<button class="btn hero-how" onclick="openOverlay(\'how\')">How to play</button>' +
+      '</div>' +
+      '<div class="hero-meta"><span>' + ico('bolt') + ' No sign-up</span><span>' + ico('clock') + ' 2-min intro</span><span>' + ico('compass') + ' 3 levels</span><span>' + ico('file') + ' 3 tracks · 12 rounds</span><span>' + ico('cards') + ' 12 Playbook cards</span></div>' +
+    '</div>' +
+    '<div class="hero-art" aria-hidden="true">' +
+      '<div class="float-tag ft1" style="--fd:5.2s;--fdel:.1s">' + ico('search') + ' “Where is that from?”</div>' +
+      '<div class="float-tag ft2" style="--fd:6.1s;--fdel:.9s">' + ico('flag') + ' “That looks off.”</div>' +
+      '<div class="float-tag ft3" style="--fd:4.4s;--fdel:1.6s">+150 XP</div>' +
+      '<div class="art-card back"></div>' +
+      '<div class="art-card front">' +
+        '<div class="art-head"><span class="avatar art-av">' + ico('newspaper') + '</span><div><b>SI assistant</b><small>School newspaper brief · draft v1</small></div><span class="art-flag">' + ico('flag') + '</span></div>' +
+        '<div class="art-claim wrong">A 2024 Stanford study of 40 districts found that four-day schedules raised math scores by 12% and cut costs by 8%…</div>' +
+        '<div class="art-stamp">CAUGHT!</div>' +
+      '</div>' +
+      '<div class="hero-mascot">' +
+        '<div class="hm-bubble"><b>I’m Checky!</b> Let’s check it together.</div>' +
+        '<div class="hm-fig mascot-bob">' + mascot('happy') + '</div>' +
+      '</div>' +
+    '</div>' +
+  '</section>' +
+
+  '<section class="section">' +
+    '<div class="sec-head reveal"><div class="kicker">The loop</div><h2>How a round plays</h2></div>' +
+    '<div class="loopgrid stagger reveal">' +
+      '<div class="loopcard"><span class="lnum">1</span><span class="lic">' + ico('file') + '</span><h3>Read the draft</h3><p>A short brief and a confident answer. It may have one mistake — or none.</p></div>' +
+      '<div class="loopcard"><span class="lnum">2</span><span class="lic">' + ico('flag') + '</span><h3>Flag a claim</h3><p>Tap the claim that looks wrong. Pick one or more reasons — extra picks are fine.</p></div>' +
+      '<div class="loopcard"><span class="lnum">3</span><span class="lic">' + ico('target') + '</span><h3>Fix and ship</h3><p>Your assistant fixes it. Get a debrief, earn XP, and unlock the next round.</p></div>' +
+    '</div>' +
+  '</section>' +
+
+  '<section class="section">' +
+    '<div class="sec-head reveal"><div class="kicker">Pick your track</div><h2>Three tracks. Four rounds each.</h2></div>' +
+    '<div class="trackg stagger reveal">' +
+      TRACKS.map(function(t, ti){
+        var tms = trackMissions(ti);
+        return '<article class="trackcard" style="' + themeStyle(t) + '">' +
+          '<div class="track-top"><span class="avatar lg">' + ico(t.icon) + '</span><span class="lvl">' + esc(t.who) + '</span></div>' +
+          '<h3>' + esc(t.name) + '</h3><p class="track-role">' + esc(t.audience) + ' · 4 rounds</p>' +
+          '<div class="track-rows">' + tms.map(function(m){
+            return '<div class="trow"><span class="tr-ic">' + ico(m.persona.icon) + '</span><div><b>' + esc(m.persona.label) + '</b><small>SI assistant</small></div></div>';
+          }).join('') + '</div>' +
+        '</article>';
+      }).join('') +
+    '</div>' +
+  '</section>' +
+
+  '<section class="section">' +
+    '<div class="sec-head reveal"><div class="kicker">Why this exists</div><h2>Detectors ask who wrote it. We ask who checked it.</h2></div>' +
+    '<div class="statsg stagger reveal">' +
+      '<div class="statg"><div class="num">62%</div><p>of students use SI for homework — up from 48% in May 2025. Two-thirds say it harms critical thinking.</p><div class="src">RAND · American Youth Panel · Mar 2026</div></div>' +
+      '<div class="statg"><div class="num">52.1%</div><p>of the time, students followed an SI tool’s wrong answer — a briefing on how SI works didn’t help, and raised distrust of good answers.</p><div class="src">Puppart &amp; Aru · arXiv:2503.10556 · 2026</div></div>' +
+      '<div class="statg"><div class="num">24% → 31%</div><p>Planted errors at high dose raised reviewers’ detection of real errors — with no significant rise in false alarms.</p><div class="src">Fang et al. · “The Right Amount of Wrong” · 2026 · HBS AI Institute</div></div>' +
+    '</div>' +
+    '<p class="fineprint" style="margin-top:14px">Prototype: learning gains aren’t proven yet; a pre/post test is planned. Full citations: ideas/the-supervisor.md.</p>' +
+  '</section>' +
+
+  '<footer class="foot">' +
+    '<span>Built by a high-school student for the Presidential SI Challenge 2026 · Trailblazer track</span>' +
+    '<span><button class="linkbtn" onclick="openOverlay(\'privacy\')">Privacy &amp; disclosures</button> · <button class="linkbtn" onclick="openOverlay(\'how\')">About this prototype</button></span>' +
+    '<p class="foot-disclaimer">Educational simulation only. All drafts, studies, statistics, names, and scenarios inside the rounds are made up for practice — not real facts, sources, or advice.</p>' +
+  '</footer>';
+}
+
+function viewLevel(){
+  var fromTop = state.onboarded && state.levelFrom && state.levelFrom !== 'level';
+  return '<section class="choose level-screen" style="' + themeStyle(LEVELS[0]) + '">' +
+    '<div class="choose-head">' +
+      (fromTop ? '<button class="linkbtn dark" style="margin-bottom:10px" onclick="closeLevel()">← Back</button>' : '') +
+      '<div class="choose-mascot">' + mascot('happy', true) + '</div>' +
+      '<span class="kicker">First, pick your level</span>' +
+      '<h1>How much do you know about SI?</h1>' +
+      '<p>Pick a level — it changes how much help you get, not the rounds. You’ll play the same 12 rounds either way.</p>' +
+    '</div>' +
+    '<div class="levelgrid stagger">' +
+      LEVELS.map(function(l){
+        return '<button type="button" class="levelcard' + (state.level === l.id ? ' on' : '') + '" style="' + themeStyle(l) + '" onclick="pickLevel(\'' + l.id + '\')">' +
+          '<span class="lv-top"><span class="lv-ic">' + ico(l.icon) + '</span><span class="lv-tag">' + esc(l.tagline) + '</span></span>' +
+          '<h3>' + esc(l.name) + '</h3>' +
+          '<p>' + esc(l.desc) + '</p>' +
+          '<span class="lv-help">' + ico('check') + ' ' + esc(l.help) + '</span>' +
+        '</button>';
+      }).join('') +
+    '</div>' +
+    '<p class="fineprint" style="text-align:center;margin-top:14px">Not sure? <button class="linkbtn" onclick="pickLevel(\'beginner\')">Start with Beginner</button> — you can change levels later.</p>' +
+  '</section>';
+}
+function closeLevel(){
+  var from = state.levelFrom;
+  state.levelFrom = null; state.screen = (from && ['dashboard','choose','report','debrief'].indexOf(from) > -1) ? from : 'landing';
+  render(); window.scrollTo(0,0);
+}
+
+function viewOnboarding(){
+  var i = state.obStep, s = TRAIN_STEPS[i], total = TRAIN_STEPS.length;
+  var pct = Math.round((i + 1) / total * 100);
+  var prevPct = state._prevPct == null ? 0 : state._prevPct;
+  var dirCls = state.obDir < 0 ? 'in-back' : 'in-fwd';
+  var last = i === total - 1;
+  var nextLabel = last ? ico('play') + ' Choose your track →' : 'Next →';
+  return '<section class="training">' +
+    '<div class="train-card">' +
+      '<div class="train-top">' +
+        '<button class="tback ' + (i === 0 ? 'hidden' : '') + '" onclick="obBack()" aria-label="Back"' + (i === 0 ? ' tabindex="-1"' : '') + '>←</button>' +
+        '<div class="train-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="--from:' + prevPct + '%;--w:' + pct + '%"></i></div>' +
+        '<span class="tcount">' + (i + 1) + ' / ' + total + '</span>' +
+      '</div>' +
+      '<div class="ob-stage ' + dirCls + '">' +
+        '<div class="ob-artwrap">' + s.art + '<div class="ob-mascot">' + mascot(s.mood || 'ready', true) + '</div></div>' +
+        '<span class="part-pill">' + esc(s.part) + '</span>' +
+        '<h2>' + esc(s.title) + '</h2>' +
+        '<p class="train-sub">' + esc(s.text) + '</p>' +
+        (s.boxes ? '<div class="train-boxes">' + s.boxes.map(function(b){ return '<div class="tbox ' + b.kind + '"><span class="tic">' + ico(b.icon) + '</span><span>' + esc(b.text) + '</span></div>'; }).join('') + '</div>' : '') +
+        (s.goal ? '<p class="train-goal">' + ico('target') + ' ' + esc(s.goal) + '</p>' : '') +
+        (s.foot ? '<p class="train-foot">' + esc(s.foot) + '</p>' : '') +
+      '</div>' +
+      '<div class="train-actions">' +
+        '<button type="button" class="linkbtn dark skip-intro" onclick="finishIntro()">Skip intro</button>' +
+        '<div class="spacer"></div>' +
+        '<button class="btn primary train-next" onclick="obNext()">' + nextLabel + '</button>' +
+      '</div>' +
+    '</div>' +
+  '</section>';
+}
+
+function viewChoose(){
+  return '<section class="choose">' +
+    '<div class="choose-head">' +
+      '<div class="choose-mascot">' + mascot('happy', true) + '</div>' +
+      '<span class="kicker">Pick your track</span>' +
+      '<h1>What should your SI assistant help with?</h1>' +
+      '<p>Pick a track. Each has 4 rounds with at most one hidden mistake — some drafts are clean.</p>' +
+    '</div>' +
+    '<div class="choosegrid stagger">' +
+      TRACKS.map(function(t, ti){
+        return '<button type="button" class="choosecard" style="' + themeStyle(t) + '" onclick="pickTrack(' + ti + ')">' +
+          '<span class="cc-av">' + ico(t.icon) + '</span>' +
+          '<span class="cc-who">' + esc(t.who) + '</span>' +
+          '<h3>' + esc(t.name) + '</h3>' +
+          '<p>' + esc(t.desc) + '</p>' +
+          '<span class="cc-meta">' + ico('file') + ' 4 rounds · 4 drafts</span>' +
+        '</button>';
+      }).join('') +
+    '</div>' +
+    '<p class="fineprint" style="text-align:center;margin-top:14px">You can switch tracks later from the rounds screen.</p>' +
+  '</section>';
+}
+
+function viewDashboard(){
+  var doneCount = Object.keys(state.progress).length;
+  var caught = Object.keys(state.progress).filter(function(k){ return state.progress[k].outcome === 'caught'; }).length;
+  var pw = Object.keys(state.playbook).filter(function(k){ return CARDS.some(function(c){ return c.id === k; }); }).length;
+  var xp = totalXp(), rank = rankFor(xp, doneCount), pct = xpPct(xp);
+  var ti = (typeof state.trackIdx === 'number' && TRACKS[state.trackIdx]) ? state.trackIdx : 0;
+  var track = TRACKS[ti], tms = trackMissions(ti), lvl = levelObj();
+  var firstSlot = -1;
+  tms.forEach(function(m, slot){ if(!state.progress[m.id] && firstSlot < 0) firstSlot = slot; });
+  var dots = tms.map(function(m, slot){
+    var p = state.progress[m.id];
+    return '<i class="rpd' + (p ? ' done' : (slot === firstSlot ? ' on' : '')) + '"></i>';
+  }).join('');
+  var allDone = tms.every(function(m){ return state.progress[m.id]; });
+  var cardsHtml = tms.map(function(m, slot){
+    var idx = ROUNDS.indexOf(m), p = state.progress[m.id];
+    var stateCls = p ? 'done' : (slot === firstSlot ? 'ready' : 'locked');
+    var head = '<div class="rc-top"><span class="pill" style="background:var(--a-soft);color:var(--a-ink)">ROUND 0' + (slot + 1) + '</span>' +
+      (p ? '<span class="lc-status done">' + ico('check') + ' ' + esc(outcomeLabel(p)) + '</span>'
+         : (slot === firstSlot ? '<span class="lc-status ready">● Up next</span>' : '<span class="lc-status locked">' + ico('lock') + ' Locked</span>')) + '</div>';
+    if(p){
+      return '<article class="rcard done" style="' + themeStyle(m) + '">' + head +
+        '<div class="rc-body"><h3>' + esc(m.title) + '</h3>' +
+        '<p class="rc-blurb">' + esc(m.blurb) + '</p>' +
+        '<div class="lc-meta"><span class="chip">' + ico('star') + ' ' + p.xp + ' XP</span><span class="chip">' + ico('compass') + ' ' + esc(capitalize(p.level || 'beginner')) + '</span></div></div>' +
+        '<button class="btn outline sm rc-btn" onclick="openMission(' + idx + ')">' + ico('refresh') + ' Replay</button>' +
+      '</article>';
+    }
+    if(slot === firstSlot){
+      return '<article class="rcard ready" style="' + themeStyle(m) + '">' + head +
+        '<div class="rc-persona"><span class="avatar">' + ico(m.persona.icon) + '</span><div><b>SI assistant</b><small>' + esc(m.persona.label) + '</small></div></div>' +
+        '<h3>' + esc(m.title) + '</h3>' +
+        '<p class="rc-blurb">' + esc(m.blurb) + '</p>' +
+        '<div class="lc-meta"><span class="chip">' + esc(m.subject) + '</span><span class="chip">' + ico('clock') + ' ' + esc(m.time) + '</span><span class="chip warn">At most 1 mistake</span></div>' +
+        '<button class="btn primary wide" onclick="startRound(' + idx + ')">' + ico('play') + ' Start round ' + (slot + 1) + '</button>' +
+      '</article>';
+    }
+    return '<article class="rcard locked" style="' + themeStyle(m) + '">' + head +
+      '<div class="rc-lock">' + ico('lock') + '</div>' +
+      '<h3>' + esc(m.title) + '</h3>' +
+      '<p class="rc-blurb">Finish Round 0' + slot + ' to unlock this round.</p>' +
+    '</article>';
+  }).join('');
+  return '<section class="dash">' +
+    '<div class="dash-head">' +
+      '<div class="player-id">' +
+        '<span class="avatar xl brandav">' + mascot('happy', true) + '</span>' +
+        '<div class="player-info">' +
+          '<span class="pill darkpill">' + esc(lvl.name) + ' · ' + esc(track.name) + '</span>' +
+          '<h1>Your rounds</h1>' +
+          '<div class="xpwrap"><div class="xpbar"><i style="--w:' + pct + '%"></i></div><span class="xpnum">' + xp + ' / ' + MAX_XP + ' XP · ' + rank + '</span></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="player-stats">' +
+        '<div class="pstat"><b>' + doneCount + '<span>/' + ROUNDS.length + '</span></b><small>CLEARED</small></div>' +
+        '<div class="pstat"><b>' + caught + '<span>/' + ROUNDS.filter(function(m){ return !m.clean; }).length + '</span></b><small>CAUGHT</small></div>' +
+        '<div class="pstat"><b>' + pw + '<span>/' + CARDS.length + '</span></b><small>CARDS</small></div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="tracktabs" role="tablist" aria-label="Tracks">' +
+      TRACKS.map(function(t, k){
+        var tp = { done:trackMissions(k).filter(function(m){ return state.progress[m.id]; }).length, total:trackMissions(k).length };
+        return '<button type="button" class="tracktab' + (k === ti ? ' on' : '') + '" role="tab" aria-selected="' + (k === ti) + '" style="' + themeStyle(t) + '" onclick="setTrack(' + k + ')">' +
+          '<span class="tt-ic">' + ico(t.icon) + '</span><span class="tt-tx"><b>' + esc(t.short) + '</b><small>' + tp.done + '/' + tp.total + ' done</small></span></button>';
+      }).join('') +
+    '</div>' +
+    '<p class="trackdesc">' + esc(track.audience) + ' · ' + esc(track.desc) + '<span class="roundprog" aria-label="Round progress">' + dots + '</span></p>' +
+    (allDone ? '<div class="round-done-card"><span class="avatar xl brandav">' + ico('seal') + '</span><h3>Track complete</h3><p>You finished all 4 rounds in ' + esc(track.name) + '. Try another track or check your Report Card.</p><button class="btn primary" onclick="go(\'report\')">' + ico('idcard') + ' Preview Report Card</button></div>' : '') +
+    '<div class="roundgrid">' + cardsHtml + '</div>' +
+    '<div class="dash-actions">' +
+      '<button class="btn outline" onclick="openOverlay(\'playbook\')">' + ico('cards') + ' Open Playbook (' + pw + '/' + CARDS.length + ')</button>' +
+      '<button class="btn outline" onclick="go(\'report\')">' + ico('idcard') + ' Preview Report Card</button>' +
+      '<button class="btn outline" onclick="openLevel(\'dashboard\')">' + ico('compass') + ' Change level</button>' +
+    '</div>' +
+  '</section>';
+}
+function capitalize(s){ s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
+
+function viewMission(){
+  var i = state.missionIdx, m = ROUNDS[i], lvl = levelObj();
+  var showTip = lvl.id !== 'expert';
+  var claims = m.claims;
+  return '<section class="mission" style="' + themeStyle(m) + '">' +
+    '<div class="hud">' +
+      '<button class="btn outline sm" onclick="go(\'dashboard\')">← Rounds</button>' +
+      '<button class="btn outline sm" onclick="startTour()" title="Show me how this screen works">' + ico('compass') + ' Guide</button>' +
+      '<div class="hud-mid"><h2>' + esc(m.title) + '</h2><div class="hud-tags"><span class="pill">ROUND 0' + (roundSlot(m) + 1) + '</span><span class="pill lvl-pill">' + esc(lvl.name) + '</span></div></div>' +
+    '</div>' +
+    (m.disclaimer ? '<div class="mission-disclaimer">' + ico('shield') + '<span><b>Note:</b> ' + esc(m.disclaimer) + '</span></div>' : '') +
+    '<div class="mgrid2">' +
+      '<div class="mcol-left">' +
+        '<div class="card brief-card">' +
+          '<div class="card-head-row"><div class="card-eyebrow"><span>' + ico('clipboard') + '</span> SITUATION</div></div>' +
+          '<p>' + esc(m.brief) + '</p>' +
+        '</div>' +
+        '<div class="card draft-card">' +
+          '<div class="draft-head">' +
+            '<div class="dhead-l"><span class="avatar">' + ico(m.persona.icon) + '</span><div><b>SI assistant</b><small>' + esc(m.persona.label) + ' · draft v1</small></div></div>' +
+          '</div>' +
+          (showTip ? '<div class="trainnote"><span>' + ico('bulb') + '</span><span><b>Tip:</b> ' + esc(m.tip) + '</span></div>' : '') +
+          coachCardHTML() +
+          '<div class="draft-hint"><span>' + ico('flag') + ' Tap a claim to flag it</span><span title="Some drafts have zero mistakes.">At most 1 mistake · 1 flag</span></div>' +
+          '<div id="draft-claims">' + claims.map(function(c){ return renderClaim(m, c, false); }).join('') + '</div>' +
+          (m.sources && m.sources.length ? '<div class="sources"><div class="src-head">' + ico('file') + ' Sources listed in this draft</div><ul>' + m.sources.map(function(src){ return '<li>' + esc(src) + '</li>'; }).join('') + '</ul></div>' : '') +
+        '</div>' +
+      '</div>' +
+      '<aside class="side">' +
+        '<div class="card call-card" id="call-card">' +
+          '<div class="card-head-row"><div class="card-eyebrow"><span>' + ico('target') + '</span> YOUR CALL</div></div>' +
+          '<div class="call-guide" id="call-guide">' + callGuideHTML() + '</div>' +
+          '<div class="flagsummary" id="call-flags">' + flagSummaryHTML() + '</div>' +
+          '<div class="call-btns"><button id="btn-main" type="button" class="btn ship-btn wide" onclick="submitCall()">' + ico('check') + ' ' + (state.flag ? 'Fix and ship' : 'Ship it') + '</button></div>' +
+          '<p class="fineprint call-note" id="call-note">' + (state.flagDraft ? 'Pick a reason and click Save flag to continue.' : '') + '</p>' +
+        '</div>' +
+      '</aside>' +
+    '</div>' +
+  '</section>';
+}
+
+function viewDebrief(){
+  var m = ROUNDS[state.missionIdx], p = state.progress[m.id];
+  var isClean = !!m.clean;
+  var pos = ['caught','fixed','clean'].indexOf(p.outcome) > -1;
+  var e = isClean ? m.cleanCopy : m.hiddenError;
+  var reviewRows = m.claims.map(function(c){
+    var r = claimReview(c, p, m);
+    var txt = c.text.length > 96 ? c.text.slice(0, 93) + '…' : c.text;
+    return '<div class="revrow ' + r.cls + '"><span class="ric">' + (r.icon ? ico(r.icon) : '—') + '</span><div class="rtx"><b>' + r.title + '</b><span>Claim ' + c.n + ' · ' + esc(txt) + ' — ' + r.sub + '</span></div></div>';
+  }).join('');
+  var stampText = p.outcome === 'caught' ? 'CAUGHT' : p.outcome === 'fixed' ? 'FIXED' : p.outcome === 'missed' ? 'MISSED' : p.outcome === 'overflag' ? 'OVER-FLAGGED' : 'CLEAN';
+  var stampCls = p.outcome === 'caught' ? 'caught' : p.outcome === 'fixed' ? 'fixed' : (p.outcome === 'missed' || p.outcome === 'overflag') ? 'missed' : 'caught';
+  var pillCls = pos ? 'good' : 'warn';
+  var pillText = p.outcome === 'caught' ? '✓ Caught · planted mistake'
+    : p.outcome === 'fixed' ? '✓ Fixed after a nudge · planted mistake'
+    : p.outcome === 'missed' ? '✕ Missed · planted mistake'
+    : p.outcome === 'overflag' ? '✕ Clean draft · over-flagged'
+    : '✓ Clean draft · calibrated';
+  var nextHtml = nextActionHTML(m);
+  var nm = nextRoundOf(m);
+  var lvl = LEVELS.filter(function(l){ return l.id === p.level; })[0] || levelObj();
+  return '<section class="debrief" style="' + themeStyle(m) + '">' +
+    '<div class="hud">' +
+      '<button class="btn outline sm" onclick="go(\'dashboard\')">← Rounds</button>' +
+      '<div class="hud-mid"><div class="hud-tags"><span class="pill">DEBRIEF · ROUND 0' + (roundSlot(m) + 1) + '</span></div><h2>' + esc(m.title) + '</h2></div>' +
+    '</div>' +
+    '<div class="result win">' +
+      '<div class="res-icon mascot-res">' + mascot(pos ? 'happy' : 'curious') + '</div>' +
+      '<div class="res-txt">' + responseCritique(p, m) + '</div>' +
+      '<div class="xp-badge" data-xp="' + p.xp + '">+' + p.xp + ' XP</div>' +
+    '</div>' +
+    nextHtml +
+    '<div class="reschips stagger">' +
+      '<span class="reschip">' + ico(pos ? 'check' : 'alert') + ' Outcome <b>' + esc(outcomeLabel(p)) + '</b></span>' +
+      '<span class="reschip">' + ico('alert') + ' False alarms <b>' + (p.falseAlarm ? 1 : 0) + '</b></span>' +
+      '<span class="reschip">' + ico('compass') + ' Level <b>' + esc(lvl.name) + '</b></span>' +
+    '</div>' +
+    '<div class="dgrid stagger">' +
+      '<div>' +
+        reasonCardHTML(p, m) +
+        catchCardHTML(p, m) +
+        '<div class="card reviewcard">' +
+          '<div class="card-eyebrow"><span>' + ico('listcheck') + '</span> YOUR REVIEW, CLAIM BY CLAIM</div>' +
+          '<div class="revlist">' + reviewRows + '</div>' +
+        '</div>' +
+        '<div class="card debrief-card">' +
+          '<div class="card-eyebrow"><span class="pill state-pill ' + pillCls + '">' + pillText + '</span></div>' +
+          '<span class="err-stamp ' + stampCls + '">' + stampText + '</span>' +
+          '<h2>' + (isClean ? 'Nothing to catch' : esc(e.title)) + '</h2>' +
+          '<div class="dsec"><div class="dsec-head"><span class="dicon">' + ico('alert') + '</span><h4>What happened</h4></div><p>' + e.what + '</p></div>' +
+          '<div class="dsec why"><div class="dsec-head"><span class="dicon">' + ico('cap') + '</span><h4>' + (isClean ? 'Why this round exists — calibrated trust' : 'Why SI does this — how it was trained') + '</h4></div>' +
+            '<div class="recipe">' + e.recipe.map(function(r){ return '<span class="rc-tag">' + esc(r) + '</span>'; }).join('') + '</div><p>' + e.why + '</p></div>' +
+          '<div class="dsec"><div class="dsec-head"><span class="dicon dicon-green">' + ico('shield') + '</span><h4>How to prevent or reduce it</h4></div>' +
+            '<div class="tips">' + e.tips.map(function(t, ix){ return '<div class="tip"><span class="tn">' + (ix + 1) + '</span><p>' + t + '</p></div>'; }).join('') + '</div></div>' +
+          '<div class="dsec useit"><div class="dsec-head"><span class="dicon dicon-seal">' + ico('seal') + '</span><h4>Use it well</h4></div><p>' + e.good + '</p></div>' +
+        '</div>' +
+      '</div>' +
+      '<div>' +
+        '<div class="card right-card"><div class="card-eyebrow">' + ico('spark') + ' What your assistant got right</div><p>' + m.gotRight + '</p></div>' +
+        '<div class="pbc"><div class="pbc-top"><span class="pbc-tag">' + ico('cards') + ' New Playbook card</span><span>+1 collection</span></div><b>' + esc(m.card.title) + '</b><p>' + esc(m.card.sub) + '</p></div>' +
+        '<div class="side-actions">' +
+          (nm ? '<button class="btn primary wide" onclick="openMission(' + ROUNDS.indexOf(nm) + ')">Next round: ' + esc(nm.title) + ' →</button>' : '') +
+          '<button class="btn outline wide" onclick="go(\'dashboard\')">Back to rounds</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+  '</section>';
+}
+
+function computeReport(){
+  var entries = Object.keys(state.progress).map(function(k){ return state.progress[k]; });
+  var completed = entries.length;
+  var errorEntries = entries.filter(function(p){ return !p.clean; });
+  var errorRounds = errorEntries.length;
+  var caughtFirst = entries.filter(function(p){ return p.outcome === 'caught'; }).length;
+  var nudged = entries.filter(function(p){ return p.outcome === 'fixed'; }).length;
+  var missed = entries.filter(function(p){ return p.outcome === 'missed'; }).length;
+  var falseAlarms = entries.reduce(function(a,p){ return a + (p.falseAlarm ? 1 : 0); }, 0);
+  var cleanOverflag = entries.some(function(p){ return p.clean && p.falseAlarm; });
+  var xp = entries.reduce(function(a,p){ return a + (p.xp || 0); }, 0);
+  var detection = errorRounds ? Math.round(caughtFirst * 100 / errorRounds) : 0;
+  var calibration = completed ? Math.max(0, 100 - falseAlarms * 25) : 0;
+  var rank = rankFor(xp, completed), stars = starsFor(xp);
+  var nextSkill;
+  if(completed === 0) nextSkill = 'Finish Round 1 to start your record.';
+  else if(cleanOverflag) nextSkill = 'When a draft holds up, don’t invent a problem — ship it as-is.';
+  else if(missed > 0) nextSkill = 'Read each claim against the situation — try Beginner if you want a gentle nudge.';
+  else if(falseAlarms > 0) nextSkill = 'Don’t flag good work — calibration counts as much as catching errors.';
+  else if(nudged > caughtFirst) nextSkill = 'Try to spot the mistake before your first click on Fix and ship.';
+  else if(completed < ROUNDS.length) nextSkill = 'Next up: finish the remaining rounds.';
+  else nextSkill = 'All three tracks shipped — replay a round or try another level.';
+  return {completed:completed, errorRounds:errorRounds, caughtFirst:caughtFirst, nudged:nudged, missed:missed, falseAlarms:falseAlarms, xp:xp, detection:detection, calibration:calibration, rank:rank, stars:stars, nextSkill:nextSkill};
+}
+function cardHTML(c, unlocked){
+  return '<div class="ccard ' + (unlocked ? 'unlocked' : 'locked') + '"><span class="cic">' + (unlocked ? ico(c.icon) : ico('lock')) + '</span><div><b>' + esc(c.title) + '</b><span>' + esc(c.sub) + '</span></div></div>';
+}
+function viewReport(){
+  var r = computeReport();
+  var pw = Object.keys(state.playbook).filter(function(k){ return CARDS.some(function(c){ return c.id === k; }); }).length;
+  var pct = xpPct(r.xp);
+  var starsHtml = '';
+  for(var k = 1; k <= 3; k++){ starsHtml += '<span class="' + (k <= r.stars ? 'on' : '') + '">★</span>'; }
+  return '<section class="report">' +
+    '<div class="report-head">' +
+      '<span class="pill darkpill">Formative feedback — not a validated credential</span>' +
+      '<h1>Supervision Report Card</h1>' +
+      '<p>' + (r.completed === 0 ? 'Preview — ship a round to start your record.' : 'Built from your latest run of each round. Honest counts, no black box.') + '</p>' +
+    '</div>' +
+    '<div class="rgrid stagger">' +
+      '<div class="card idcard">' +
+        '<div class="idcard-top">' +
+          '<div class="id-rank"><span class="avatar xl">' + mascot('happy', true) + '</span><div><small>Rank</small><b>' + r.rank + '</b></div></div>' +
+          '<div class="stars" aria-label="' + r.stars + ' of 3 stars">' + starsHtml + '</div>' +
+        '</div>' +
+        '<div class="xpbig"><i style="--w:' + pct + '%"></i></div>' +
+        '<div class="xpline">' + r.xp + ' / ' + MAX_XP + ' XP · ' + r.completed + ' of ' + ROUNDS.length + ' rounds shipped</div>' +
+        '<div class="tiles stagger">' +
+          '<div class="tile"><div class="v">' + r.caughtFirst + '<small> / ' + r.errorRounds + '</small></div><div class="l">Errors caught first try</div></div>' +
+          '<div class="tile"><div class="v">' + r.nudged + '</div><div class="l">Fixed after a nudge</div></div>' +
+          '<div class="tile"><div class="v">' + r.falseAlarms + '</div><div class="l">False alarms (good work flagged)</div></div>' +
+          '<div class="tile"><div class="v">' + r.completed + '<small> / ' + ROUNDS.length + '</small></div><div class="l">Rounds shipped</div></div>' +
+        '</div>' +
+        '<div class="bars">' +
+          '<div class="bar-row"><span class="bl">First-try detection</span><div class="bar"><i style="--w:' + r.detection + '%"></i></div><span class="bv">' + (r.errorRounds ? r.detection + '%' : '—') + '</span></div>' +
+          '<div class="bar-row"><span class="bl">Calibration</span><div class="bar"><i class="' + (r.falseAlarms > 0 ? 'warn' : '') + '" style="--w:' + r.calibration + '%"></i></div><span class="bv">' + r.calibration + '%</span></div>' +
+        '</div>' +
+        '<div class="next-skill">' + ico('target') + ' <span><b>Next skill:</b> ' + esc(r.nextSkill) + '</span></div>' +
+        '<p class="fineprint">Formative feedback, not a validated credential. We haven’t yet measured learning gains on students — a pre/post error-spotting test and a delayed follow-up are planned next. Demo scoring is simplified.</p>' +
+      '</div>' +
+      '<div>' +
+        '<div class="card playbook-card">' +
+          '<div class="card-eyebrow">' + ico('cards') + ' Your Playbook (' + pw + ' of ' + CARDS.length + ')</div>' +
+          '<div class="collection">' + CARDS.map(function(c){ return cardHTML(c, !!state.playbook[c.id]); }).join('') + '</div>' +
+        '</div>' +
+        '<div class="card">' +
+          '<div class="card-eyebrow">' + ico('compass') + ' Future goal — credentialing (not yet)</div>' +
+          '<p style="font-size:14px;color:var(--ink2)">A shareable, verified proof-of-supervision could come later — <b>once the assessment is validated</b>. For now this is a report card: formative feedback, not a credential.</p>' +
+          '<button class="btn sm" disabled>Share card — future goal</button>' +
+        '</div>' +
+        '<div class="rside-actions">' +
+          '<button class="btn primary wide" onclick="go(\'dashboard\')">Back to rounds</button>' +
+          '<button class="btn outline wide" onclick="resetProgress()">' + ico('refresh') + ' Reset progress</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+  '</section>';
+}
+
+function viewOverlay(){
+  if(state.overlay === 'playbook'){
+    var n = Object.keys(state.playbook).filter(function(k){ return CARDS.some(function(c){ return c.id === k; }); }).length;
+    return '<div class="overlay" onclick="if(event.target===this)closeOverlay()"><div class="modal">' +
+      '<div class="modal-top"><span class="kicker" style="color:#3E50C4">' + ico('cards') + ' Supervisor’s Playbook</span><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div>' +
+      '<h2>Moves that catch mistakes</h2>' +
+      '<p><b>' + n + '</b> of ' + CARDS.length + ' cards unlocked. Every round you finish unlocks a Playbook card — including clean drafts.</p>' +
+      '<div class="collection">' + CARDS.map(function(c){ return cardHTML(c, !!state.playbook[c.id]); }).join('') + '</div>' +
+      '<div style="height:18px"></div>' +
+      '<button class="btn sm dark" onclick="closeOverlay()">Back to the game</button>' +
+    '</div></div>';
+  }
+  if(state.overlay === 'privacy'){
+    return '<div class="overlay" onclick="if(event.target===this)closeOverlay()"><div class="modal">' +
+      '<div class="modal-top"><span class="kicker" style="color:#4F63E0">Privacy &amp; disclosures</span><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div>' +
+      '<h2>Privacy &amp; disclosures</h2>' +
+      '<p><b>No accounts, no names.</b> Progress, level, and theme are saved in this browser with localStorage, so a reload keeps your place. Nothing is sent to a server, and no name, email, or school is collected. Nothing is sold or shared.</p>' +
+      '<p><b>Safety.</b> You can leave any round at any time. Mistakes here are for learning, not grades.</p>' +
+      '<p><b>Disclosures.</b> Built by a high-school student for the Presidential SI Challenge 2026 (Trailblazer track). SI tools are used for coding help, research, and drafting; all are disclosed in the proposal.</p>' +
+      '<p><b>This prototype:</b> no network calls. You can erase local data at any time.</p>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm dark" onclick="closeOverlay()">Close</button><button class="btn sm" onclick="closeOverlay();resetProgress()">Erase saved progress</button></div>' +
+    '</div></div>';
+  }
+  if(state.overlay === 'how'){
+    return '<div class="overlay" onclick="if(event.target===this)closeOverlay()"><div class="modal">' +
+      '<div class="modal-top"><span class="kicker" style="color:#4F63E0">How to play</span><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div>' +
+      '<h2>Practice supervising SI</h2>' +
+      '<p><b>Super Intelligence (SI)</b> — formerly known as AI — powers chatbots and writing tools. It predicts plausible text, is tuned to agree, and sounds confident even when it’s wrong. This game practices the skill that comes after the tool: checking its work.</p>' +
+      '<ol>' +
+        '<li><b>Pick your level</b> — Beginner, Intermediate, or Expert. It changes how much help you get, not the rounds.</li>' +
+        '<li><b>Pick a track</b> — each track has 4 rounds. A round has at most one hidden mistake; some drafts are clean.</li>' +
+        '<li><b>Read the situation and draft</b> — a short brief and a confident answer.</li>' +
+        '<li><b>Flag one claim and pick one or more reasons</b> — extra reasons are fine, and only one claim can be flagged per round.</li>' +
+        '<li><b>Click Fix and ship</b> (or <b>Ship it</b> if the draft looks good) — then read the debrief and move to the next round.</li>' +
+      '</ol>' +
+      '<h3>Levels change the help you get</h3>' +
+      '<p><b>Beginner:</b> tip plus a gentle nudge that names the claim if you need it. <b>Intermediate:</b> tip plus one short nudge, then you’re on your own. <b>Expert:</b> no tip and no nudge — just the draft. If you miss the mistake in Expert, the debrief still teaches you what to look for.</p>' +
+      '<h3>How scoring works (demo scoring)</h3>' +
+      '<p><b>Caught first try +150 XP</b> · <b>Fixed after a nudge +100 XP</b> · <b>Clean draft shipped +150 XP</b> · <b>Clean draft over-flagged +75 XP</b> · <b>Missed +50 XP</b> · <b>False alarm −25 XP</b>. Flagging the right claim counts as caught even if your reason wasn’t the best fit — the debrief shows the best reason. Extra reasons never count against you.</p>' +
+      '<h3>How SI was trained (in 30 seconds)</h3>' +
+      '<p><b>Trained to predict</b> — it learned from large amounts of text to predict what comes next: what sounds right, not what is true. <b>Tuned to agree</b> — human ratings favored helpful, agreeable answers, so it tends to agree. <b>Rewarded for confidence</b> — fluent, confident answers scored better, so overconfidence is common. <b>Training cutoff</b> — built-in knowledge stops at a training date, and no fact-checker is built in. Some SI tools can search the web, which extends what it can reach — but search results can still be misread, misquoted, or weak.</p>' +
+      '<h3>Six ways SI fails — the field guide</h3>' +
+      '<div class="failgrid">' +
+        '<div class="fail"><b>Fabricated sources</b><span>Invents studies, quotes, and links.</span><i>predicts plausible text</i></div>' +
+        '<div class="fail"><b>Confident wrong numbers</b><span>Arithmetic and data slips, delivered fluently.</span><i>fluent, not calculating</i></div>' +
+        '<div class="fail"><b>Flatters and agrees</b><span>Mirrors your view back at you.</span><i>tuned to please</i></div>' +
+        '<div class="fail"><b>Missing the other side</b><span>One-sided evidence, stated as settled.</span><i>answers what you asked</i></div>' +
+        '<div class="fail"><b>Stale information</b><span>Confident about what changed since its cutoff — or about a weak search hit.</span><i>training cutoff / search</i></div>' +
+        '<div class="fail"><b>Hidden assumptions</b><span>Answers the question it assumed you asked.</span><i>fills in gaps</i></div>' +
+      '</div>' +
+      '<p class="fineprint">Some drafts are clean on purpose — not over-flagging is part of supervision.</p>' +
+      '<h3>Why this exists</h3>' +
+      '<p><b>62%</b> of students use SI for homework (up from 48% in May 2025) and 67% say it harms critical thinking. <i>RAND, American Youth Panel, Mar 17, 2026.</i></p>' +
+      '<p>A briefing on how SI works did not reduce over-reliance: students followed its wrong answers in <b>52.1%</b> of trials — and became more likely to reject correct ones. <i>Puppart &amp; Aru, arXiv:2503.10556, 2026.</i></p>' +
+      '<p>Planted errors at high dose lifted reviewers’ detection of real errors from <b>~24% to ~31%</b> — with no significant rise in false alarms. <i>Fang et al., “The Right Amount of Wrong: Error Injection for AI Oversight,” 2026 (HBS AI Institute summary).</i></p>' +
+      '<h3>What it is not</h3>' +
+      '<p>Not a detector. Not a homework-solver. Not a ban. It’s practice at the skill that comes after the tool: supervision.</p>' +
+      '<p><b>Honest limits:</b> this is a prototype. We haven’t yet proven that it improves students’ supervision — a small pre/post error-spotting test (plus a delayed follow-up) is planned next. The Report Card is formative feedback, not a validated credential.</p>' +
+      '<p class="fineprint">Built for the Presidential SI Challenge 2026 · sources in ideas/the-supervisor.md. Every planted mistake is fiction inside the draft and labeled as such in the debrief; debrief facts are verified before classroom use. Later versions will add back live pushback, source checks, and multi-step revisions.</p>' +
+      '<div class="row" style="flex-wrap:wrap;margin-top:12px">' +
+        '<button class="btn sm primary" onclick="closeOverlay();startFlow()">' + ico('play') + ' ' + (state.onboarded ? 'Continue' : 'Start') + '</button>' +
+        '<button class="btn sm dark" onclick="closeOverlay()">Close</button>' +
+      '</div>' +
+    '</div></div>';
+  }
+  return '';
+}
+
+/* ---------- render ---------- */
+var revealObs = null;
+function initReveal(){
+  if(revealObs){ revealObs.disconnect(); revealObs = null; }
+  var els = Array.prototype.slice.call(document.querySelectorAll('#app .reveal'));
+  if(!els.length) return;
+  var reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if(reduced || typeof IntersectionObserver === 'undefined'){ els.forEach(function(el){ el.classList.add('in'); }); return; }
+  revealObs = new IntersectionObserver(function(entries){
+    entries.forEach(function(en){ if(en.isIntersecting){ en.target.classList.add('in'); revealObs.unobserve(en.target); } });
+  }, {threshold:.1, rootMargin:'0px 0px -6% 0px'});
+  els.forEach(function(el){ revealObs.observe(el); });
+}
+function viewKey(){
+  var k = state.screen;
+  if(state.screen === 'dashboard') k += '|' + state.trackIdx;
+  if(state.screen === 'mission' || state.screen === 'debrief') k += '|' + state.missionIdx;
+  if(state.screen === 'onboarding') k += '|' + state.obStep;
+  return k;
+}
+function render(){
+  clearAutoDemo();
+  var html = '';
+  if(state.screen === 'landing') html = viewLanding();
+  else if(state.screen === 'level') html = viewLevel();
+  else if(state.screen === 'onboarding') html = viewOnboarding();
+  else if(state.screen === 'choose') html = viewChoose();
+  else if(state.screen === 'dashboard') html = viewDashboard();
+  else if(state.screen === 'mission') html = viewMission();
+  else if(state.screen === 'debrief') html = viewDebrief();
+  else if(state.screen === 'report') html = viewReport();
+  var key = viewKey();
+  var animate = key !== state._prevView;
+  state._prevView = key;
+  $('app').innerHTML = '<div class="screen' + (animate ? ' anim' : '') + '">' + html + '</div>';
+  $('modal-root').innerHTML = state.overlay ? viewOverlay() : '';
+  applyTheme();
+  var badge = $('pb-badge');
+  if(badge) badge.textContent = Object.keys(state.playbook).filter(function(k){ return CARDS.some(function(c){ return c.id === k; }); }).length;
+  var lbtn = $('level-btn');
+  if(lbtn){
+    if(state.level){ var l = levelObj(); lbtn.hidden = false; lbtn.innerHTML = ico(l.icon) + ' ' + esc(l.name) + ' · change'; lbtn.title = 'Change level'; }
+    else { lbtn.hidden = true; }
+  }
+  var logo = $('brand-logo');
+  if(logo && !logo.innerHTML) logo.innerHTML = mascotMark();
+  if(state.screen === 'onboarding' && state.obStep === 0) runAutoDemo();
+  if(animate && state.screen === 'debrief') animateXp();
+  initReveal();
+  renderTour();
+  persist();
+}
+function animateXp(){
+  var el = document.querySelector('.xp-badge'); if(!el) return;
+  if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var target = parseInt(el.getAttribute('data-xp'), 10) || 0;
+  if(!target) return;
+  var start = null, dur = 700;
+  function tick(ts){
+    if(!start) start = ts;
+    var t = Math.min(1, (ts - start) / dur);
+    var eased = 1 - Math.pow(1 - t, 3);
+    el.textContent = '+' + Math.round(target * eased) + ' XP';
+    if(t < 1) requestAnimationFrame(tick);
+  }
+  el.textContent = '+0 XP';
+  requestAnimationFrame(tick);
+}
+function fireConfetti(){
+  if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if(document.querySelector('.confetti')) return;
+  var colors = ['#4F63E0','#8A9BF5','#E2A455','#3F8A78','#B0567A','#F5F2EB','#4F63E0'];
+  var wrap = document.createElement('div');
+  wrap.className = 'confetti';
+  var bits = '';
+  for(var k = 0; k < 56; k++){
+    var x = (Math.random() * 100).toFixed(1);
+    var sz = (6 + Math.random() * 8).toFixed(1);
+    var dx = (Math.random() * 260 - 130).toFixed(0) + 'px';
+    var dur = (2.1 + Math.random() * 1.4).toFixed(2) + 's';
+    var del = (Math.random() * 0.45).toFixed(2) + 's';
+    var rot = (Math.random() * 900 - 450).toFixed(0) + 'deg';
+    var c = colors[k % colors.length];
+    bits += '<i style="--x:' + x + 'vw;--sz:' + sz + 'px;--dx:' + dx + ';--dur:' + dur + ';--del:' + del + ';--rot:' + rot + ';--c:' + c + '"></i>';
+  }
+  wrap.innerHTML = bits;
+  document.body.appendChild(wrap);
+  setTimeout(function(){ wrap.remove(); }, 3600);
+}
+
+/* ---------- guided tour (3 steps) ---------- */
+var TOUR_STEPS = [
+  {sel:'.draft-card', mood:'ready', title:'Read the draft', text:'It may have one mistake — or none.'},
+  {sel:'#draft-claims', mood:'curious', title:'Flag a claim', text:'Tap a claim, then pick one or more reasons.'},
+  {sel:'.call-card', mood:'happy', title:'Fix it and ship it', text:'Click Fix and ship — or Ship it if the draft looks good.'}
+];
+var tourRAF = null;
+function stopTourFollow(){ if(tourRAF){ cancelAnimationFrame(tourRAF); tourRAF = null; } }
+function followTour(){
+  stopTourFollow();
+  var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+  function tick(ts){
+    if(!state.tour || state.screen !== 'mission'){ tourRAF = null; return; }
+    positionTour();
+    var now = (typeof ts === 'number') ? ts : Date.now();
+    if(now - t0 < 950){ tourRAF = requestAnimationFrame(tick); } else { tourRAF = null; }
+  }
+  tourRAF = requestAnimationFrame(tick);
+}
+function startTour(){ if(state.screen !== 'mission') return; state.overlay = null; state.tour = {step:0}; render(); }
+function endTour(){ stopTourFollow(); state.tour = null; state.tourDone = true; renderTour(); persist(); }
+function tourNext(){
+  if(!state.tour) return;
+  if(state.tour.step >= TOUR_STEPS.length - 1){ endTour(); return; }
+  state.tour.step++; renderTour();
+}
+function tourPrev(){ if(state.tour && state.tour.step > 0){ state.tour.step--; renderTour(); } }
+function renderTour(){
+  var root = $('tour-root'); if(!root) return;
+  if(!state.tour){ stopTourFollow(); root.innerHTML = ''; return; }
+  if(state.screen !== 'mission'){ state.tour = null; stopTourFollow(); root.innerHTML = ''; return; }
+  var i = state.tour.step, t = TOUR_STEPS[i], total = TOUR_STEPS.length;
+  var dots = TOUR_STEPS.map(function(_, k){ return '<i class="' + (k === i ? 'on' : '') + '"></i>'; }).join('');
+  root.innerHTML = '<div class="tour-dim" id="tour-dim" aria-hidden="true"></div>' +
+    '<div class="tour-card" role="dialog" aria-modal="true" aria-label="Guided tour">' +
+      '<div class="tour-mascot">' + mascot(t.mood || 'ready') + '</div>' +
+      '<div class="tour-tx">' +
+        '<div class="tour-top"><span class="pill">' + ico('compass') + ' Guide · ' + (i + 1) + ' / ' + total + '</span><span class="tour-dots">' + dots + '</span></div>' +
+        '<h3>' + esc(t.title) + '</h3><p>' + esc(t.text) + '</p>' +
+        '<div class="tour-actions"><button class="linkbtn dark" onclick="endTour()">Skip</button><div class="spacer"></div>' +
+          (i > 0 ? '<button class="btn sm" onclick="tourPrev()">← Back</button>' : '') +
+          '<button class="btn primary sm" onclick="tourNext()">' + (i === total - 1 ? 'Start ✓' : 'Next →') + '</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  var target = document.querySelector(t.sel);
+  if(target && target.scrollIntoView){ try { target.scrollIntoView({behavior:'smooth', block:'center'}); } catch(e){ target.scrollIntoView(); } }
+  positionTour();
+  followTour();
+}
+function positionTour(){
+  if(!state.tour || state.screen !== 'mission') return;
+  var dim = $('tour-dim'); if(!dim) return;
+  var t = TOUR_STEPS[state.tour.step];
+  var target = document.querySelector(t.sel);
+  var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+  var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+  var openTag = '<svg class="tour-svg" xmlns="http://www.w3.org/2000/svg" width="' + vw + '" height="' + vh + '" viewBox="0 0 ' + vw + ' ' + vh + '" preserveAspectRatio="none" aria-hidden="true">';
+  if(!target){ dim.innerHTML = openTag + '<rect x="0" y="0" width="' + vw + '" height="' + vh + '" fill="rgba(5,8,14,.72)"/></svg>'; return; }
+  var r = target.getBoundingClientRect();
+  var pad = 6;
+  var x1 = Math.max(0, Math.min(vw, r.left - pad)), y1 = Math.max(0, Math.min(vh, r.top - pad));
+  var x2 = Math.max(0, Math.min(vw, r.right + pad)), y2 = Math.max(0, Math.min(vh, r.bottom + pad));
+  var w = Math.max(0, x2 - x1), h = Math.max(0, y2 - y1), rx = 18;
+  dim.innerHTML = openTag +
+    '<defs><mask id="tour-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="' + vw + '" height="' + vh + '">' +
+      '<rect x="0" y="0" width="' + vw + '" height="' + vh + '" fill="white"/>' +
+      '<rect x="' + x1 + '" y="' + y1 + '" width="' + w + '" height="' + h + '" rx="' + rx + '" ry="' + rx + '" fill="black"/>' +
+    '</mask></defs>' +
+    '<rect x="0" y="0" width="' + vw + '" height="' + vh + '" fill="rgba(5,8,14,.72)" mask="url(#tour-mask)"/>' +
+    '<rect x="' + x1 + '" y="' + y1 + '" width="' + w + '" height="' + h + '" rx="' + rx + '" ry="' + rx + '" fill="none" stroke="#E2A455" stroke-width="3"/>' +
+    '<rect x="' + x1 + '" y="' + y1 + '" width="' + w + '" height="' + h + '" rx="' + rx + '" ry="' + rx + '" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="1"/>' +
+    '</svg>';
+}
+window.addEventListener('scroll', function(){ if(state.tour) positionTour(); }, true);
+window.addEventListener('resize', function(){ if(state.tour){ positionTour(); followTour(); } });
+window.addEventListener('orientationchange', function(){ if(state.tour){ positionTour(); followTour(); } });
+if(window.visualViewport){
+  window.visualViewport.addEventListener('resize', function(){ if(state.tour) positionTour(); });
+  window.visualViewport.addEventListener('scroll', function(){ if(state.tour) positionTour(); });
+}
+window.addEventListener('keydown', function(e){ if(e.key === 'Escape' && state.overlay) closeOverlay(); });
+
+/* read-only debug snapshot (useful for tests and QA) */
+window.SUPERVISOR_DEBUG = { state:function(){ return JSON.parse(JSON.stringify(snapshotState())); }, rounds:ROUNDS };
+
+/* expose handlers used by inline onclick attributes */
+window.go = go; window.openOverlay = openOverlay; window.closeOverlay = closeOverlay; window.toggleTheme = toggleTheme;
+window.resetProgress = resetProgress; window.startFlow = startFlow; window.openLevel = openLevel; window.pickLevel = pickLevel;
+window.closeLevel = closeLevel; window.obNext = obNext; window.obBack = obBack; window.finishIntro = finishIntro;
+window.pickTrack = pickTrack; window.setTrack = setTrack; window.openMission = openMission; window.startRound = startRound;
+window.toggleFlagForm = toggleFlagForm; window.toggleFlagReason = toggleFlagReason; window.cancelFlag = cancelFlag;
+window.saveFlag = saveFlag; window.removeFlag = removeFlag; window.coachFlag = coachFlag; window.submitCall = submitCall;
+window.startTour = startTour; window.endTour = endTour; window.tourNext = tourNext; window.tourPrev = tourPrev;
+
+/* ---------- init ---------- */
+(function init(){
+  var saved = loadStored();
+  state = hydrate(saved);
+  if(!saved){ state.theme = initialTheme(); }
+  applyTheme();
+  render();
+})();
+})();
