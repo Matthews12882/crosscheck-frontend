@@ -1,4 +1,4 @@
-# Presidential SI Challenge 2026 — Frontend
+# CrossCheck — Frontend
 
 **CrossCheck** — a short SI supervision game built for the Presidential SI Challenge 2026 (Trailblazer Track).
 
