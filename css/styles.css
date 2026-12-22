@@ -2651,3 +2651,34 @@ html[data-theme="dark"] .whycard{background:rgba(79,99,224,.1);border-color:rgba
 html[data-theme="dark"] .extmodal .exturl{background:rgba(255,255,255,.05)}
 .extmodal .ext-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .extmodal .ext-actions .btn{text-decoration:none}
+
+/* ---------- opaque Why-this-exists block, footer, and new feedback panels ---------- */
+.why-head{
+  background:var(--glass);
+  border:1px solid var(--pline);
+  border-radius:24px;
+  padding:22px 24px;
+  box-shadow:0 22px 46px -28px rgba(0,0,0,.5);
+}
+html[data-theme="light"] .why-head{box-shadow:0 22px 42px -30px rgba(23,27,36,.24)}
+.why-head .sec-sub{max-width:none}
+.foot{
+  background:var(--glass);
+  border:1px solid var(--pline);
+  border-radius:22px;
+  padding:20px 24px;
+  box-shadow:0 22px 44px -28px rgba(0,0,0,.5);
+}
+html[data-theme="light"] .foot{box-shadow:0 22px 42px -30px rgba(23,27,36,.24)}
+.foot-disclaimer{margin-top:4px}
+.tlink.whybtn{background:#1A2445;border-color:rgba(122,140,240,.42);color:#C6D0FF}
+.tlink.whybtn:hover{background:#22305A;color:#F2F4FF}
+html[data-theme="light"] .tlink.whybtn{background:#ECEEF9;border-color:#C9D1F5;color:#27378A}
+html[data-theme="light"] .tlink.whybtn:hover{background:#E1E6FA;color:#1E2B66}
+.skill-panel{background:linear-gradient(135deg,#E9EDFC,var(--glass) 65%);border-color:var(--brand-line)}
+html[data-theme="dark"] .skill-panel{background:linear-gradient(135deg,#1A2440,var(--glass) 65%);border-color:rgba(122,140,240,.38)}
+.progress-strip .ps-m{background:#EEF1FD}
+html[data-theme="dark"] .progress-strip .ps-m{background:#18223A}
+@media(max-width:640px){
+  .why-head,.foot{padding:16px 16px;border-radius:18px}
+}

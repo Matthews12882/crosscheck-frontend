@@ -828,7 +828,7 @@ function viewLanding(){
   '</section>' +
 
   '<section class="section">' +
-    '<div class="sec-head reveal"><div class="kicker">Why this exists</div><h2>Detectors ask who wrote it. We ask who checked it.</h2>' +
+    '<div class="sec-head reveal why-head"><div class="kicker">Why this exists</div><h2>Detectors ask who wrote it. We ask who checked it.</h2>' +
       '<p class="sec-sub">CrossCheck is built to make SI supervision practiceable — because SI is already in schoolwork, jobs, and everyday decisions. Click any finding to see the source behind it.</p>' +
       '<div class="sec-actions"><button class="btn sm outline" onclick="openOverlay(\'why\')">' + ico('compass') + ' Why CrossCheck — purpose &amp; sources</button></div>' +
     '</div>' +
