@@ -36,8 +36,7 @@ function mixHex(a, b, t){ var A = hexToRgb(a), B = hexToRgb(b); var c = A.map(fu
 function themeStyle(m){
   var t = m.theme || m;
   if(state.theme === 'dark'){
-    var rgb = hexToRgb(t.a).join(',');
-    return '--a:' + t.a + ';--a-ink:' + mixHex(t.a, '#FFFFFF', 0.55) + ';--a-soft:rgba(' + rgb + ',.17)';
+    return '--a:' + t.a + ';--a-ink:' + mixHex(t.a, '#FFFFFF', 0.55) + ';--a-soft:' + mixHex(t.a, '#121826', 0.83);
   }
   return '--a:' + t.a + ';--a-ink:' + t.aInk + ';--a-soft:' + t.aSoft;
 }
@@ -1259,7 +1258,6 @@ function viewKey(){
   var k = state.screen;
   if(state.screen === 'dashboard') k += '|' + state.trackIdx;
   if(state.screen === 'mission' || state.screen === 'debrief') k += '|' + state.missionIdx;
-  if(state.screen === 'onboarding') k += '|' + state.obStep;
   return k;
 }
 function render(){
