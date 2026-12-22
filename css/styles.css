@@ -2394,9 +2394,9 @@ html[data-theme="dark"] .nextbar .nb-tx b{color:#EEF0F5}
 }
 
 /* ---------- feedback version key under Dev ---------- */
-.devwrap{display:flex;flex-direction:column;align-items:flex-end}
-.devstack{display:flex;flex-direction:column;align-items:center;gap:2px}
-.verkey{font-family:var(--mono);font-size:9px;font-weight:600;letter-spacing:.08em;color:var(--pt3);line-height:1;user-select:all;cursor:default}
+.devwrap{position:relative;display:inline-flex;flex-direction:row;align-items:center}
+.devstack{position:relative;display:inline-flex;align-items:center}
+.verkey{position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:9px;font-weight:600;letter-spacing:.08em;color:var(--pt3);line-height:1;white-space:nowrap;user-select:all;cursor:default;pointer-events:none}
 
 /* ---------- failed attempt review + required retry confirmation ---------- */
 .retrybar{border-style:dashed}
@@ -2682,4 +2682,14 @@ html[data-theme="dark"] .skill-panel{background:linear-gradient(135deg,#1A2440,v
 html[data-theme="dark"] .progress-strip .ps-m{background:#18223A}
 @media(max-width:640px){
   .why-head,.foot{padding:16px 16px;border-radius:18px}
+}
+
+/* align topbar nav items consistently, including Playbook badge */
+.tnav{align-items:center}
+.tlink{display:inline-flex;align-items:center;justify-content:center;gap:5px;line-height:1.2}
+.tlink .badge{margin-left:0;flex:none;vertical-align:middle}
+.tlink .ic{vertical-align:0}
+
+@media(min-width:981px){
+  .tnav .tlink,.tright .tlink{height:38px}
 }
