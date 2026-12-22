@@ -60,7 +60,7 @@
   }
   function rays(state){
     var d = 'M100 27 V14 M61 44 L52 34 M139 44 L148 34 M45 74 L34 71 M155 74 L166 71';
-    if(state === 'curious') d = 'M100 27 V14 M61 44 L52 34 M139 44 L146 34 L154 33 M45 74 L34 71 M155 74 L166 71';
+    if(state === 'curious') d = 'M100 27 V14 M61 44 L52 34 M139 44 L148 34 M45 74 L34 71 M155 74 L166 71';
     if(state === 'oops') d = 'M100 29 V16 M61 46 L53 36 M139 46 L147 36 M45 77 L33 88 M155 77 L167 88';
     return '<path d="' + d + '" fill="none" stroke="' + CHECKY.rays + '" stroke-width="5.5" stroke-linecap="round"/>';
   }

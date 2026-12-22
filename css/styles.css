@@ -2396,7 +2396,7 @@ html[data-theme="dark"] .nextbar .nb-tx b{color:#EEF0F5}
 /* ---------- feedback version key under Dev ---------- */
 .devwrap{position:relative;display:inline-flex;flex-direction:row;align-items:center}
 .devstack{position:relative;display:inline-flex;align-items:center}
-.verkey{position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:9px;font-weight:600;letter-spacing:.08em;color:var(--pt3);line-height:1;white-space:nowrap;user-select:all;cursor:default;pointer-events:none}
+.verkey{position:absolute;top:auto;bottom:calc(100% + 2px);left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:9px;font-weight:600;letter-spacing:.08em;color:var(--pt3);line-height:1;white-space:nowrap;user-select:all;cursor:default;pointer-events:none}
 
 /* ---------- failed attempt review + required retry confirmation ---------- */
 .retrybar{border-style:dashed}
