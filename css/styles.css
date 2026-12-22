@@ -2554,3 +2554,100 @@ html[data-theme="dark"] .tour-top .pill{background:#3A2D1B;color:#F0C27E}
 @media(max-width:980px){
   .hero-center .hero-copy{padding:24px 20px;width:100%}
 }
+
+/* =====================================================================
+   Feedback pass (Dec 22) — purpose link, source warnings, visible accuracy
+   ===================================================================== */
+.tnav{flex-wrap:wrap;row-gap:4px}
+.tlink.whybtn{display:inline-flex;align-items:center;gap:6px;background:rgba(79,99,224,.14);border:1px solid rgba(122,140,240,.42);color:#C6D0FF;font-weight:700}
+.tlink.whybtn:hover{background:rgba(79,99,224,.25);color:#F2F4FF}
+html[data-theme="light"] .tlink.whybtn{background:#ECEEF9;border-color:#C9D1F5;color:#27378A}
+html[data-theme="light"] .tlink.whybtn:hover{background:#E1E6FA;color:#1E2B66}
+@media(max-width:600px){
+  .tnav{row-gap:4px}
+  .tlink.whybtn{padding:6px 9px;font-size:12.5px}
+}
+
+/* landing "why this exists" cards as source links */
+.sec-sub{font-size:15px;line-height:1.55;color:var(--pt2);max-width:760px;margin:10px 0 0}
+.sec-actions{margin-top:12px}
+.statg.statlink{display:flex;flex-direction:column;text-align:left;text-decoration:none;color:inherit;cursor:pointer}
+.statg.statlink:hover{border-color:rgba(122,140,240,.55);background:var(--glass2)}
+.statg.statlink .stat-cta{display:inline-flex;align-items:center;gap:5px;margin-top:auto;padding-top:12px;font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--statnum)}
+.statg.statlink .stat-cta .ic{width:13px;height:13px}
+html[data-theme="light"] .statg.statlink .stat-cta{color:#27378A}
+
+/* dashboard accuracy panel */
+.skill-panel{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;background:linear-gradient(135deg,rgba(79,99,224,.14),var(--glass) 65%);border:1px solid rgba(122,140,240,.32);border-radius:20px;padding:14px 18px;margin-bottom:18px}
+.skill-panel .sp-tx{min-width:260px;flex:1}
+.skill-panel .sp-title{display:block;font-family:var(--display);font-weight:900;font-size:21px;letter-spacing:-.015em;line-height:1.15;color:var(--pt);margin-top:3px}
+.skill-panel .sp-sub{font-size:13px;color:var(--pt2);margin:4px 0 0}
+@media(max-width:640px){
+  .skill-panel{padding:13px 14px;gap:12px}
+  .skill-panel .sp-title{font-size:18px}
+  .skill-panel .btn{width:100%}
+}
+
+/* debrief accuracy strip */
+.progress-strip{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--glass);border:1px solid var(--pline);border-radius:18px;padding:13px 16px;margin-bottom:16px}
+.progress-strip .ps-tx{min-width:230px;flex:1}
+.progress-strip .ps-tx b{display:block;font-family:var(--display);font-weight:900;font-size:17px;letter-spacing:-.01em;color:var(--pt);line-height:1.2;margin:3px 0}
+.progress-strip .ps-tx > span:last-child{font-size:12.5px;color:var(--pt2);line-height:1.45}
+.progress-strip .ps-metrics{display:flex;gap:8px;flex-wrap:wrap}
+.progress-strip .ps-m{min-width:92px;background:rgba(79,99,224,.08);border:1px solid var(--pline);border-radius:13px;padding:8px 10px;text-align:center}
+.progress-strip .ps-m b{display:block;font-family:var(--display);font-weight:900;font-size:19px;line-height:1;color:var(--pt)}
+.progress-strip .ps-m span{display:block;font-size:10.5px;line-height:1.25;color:var(--pt3);margin-top:4px}
+@media(max-width:640px){
+  .progress-strip{padding:12px 13px;gap:10px}
+  .progress-strip .ps-metrics{width:100%}
+  .progress-strip .ps-m{flex:1;min-width:76px;padding:7px 6px}
+  .progress-strip .ps-m b{font-size:17px}
+  .progress-strip .btn{width:100%}
+}
+
+/* report card attempt history */
+.attempts-card{padding:20px 22px}
+.attemptlist{display:grid;gap:8px}
+.attrow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:13px;padding:10px 12px;background:rgba(0,0,0,.025)}
+html[data-theme="dark"] .attrow{background:rgba(255,255,255,.03)}
+.attrow.improved{border-color:rgba(63,138,120,.5);background:rgba(47,143,111,.08)}
+html[data-theme="dark"] .attrow.improved{background:rgba(47,143,111,.13)}
+.attrow .at-tx b{display:block;font-size:13px;font-weight:700;line-height:1.25}
+.attrow .at-tx span{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.attrow .at-flow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.at-badge{display:inline-flex;align-items:center;font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 7px;border-radius:999px;background:rgba(0,0,0,.06);color:var(--ink2)}
+.at-badge.good{background:var(--ok-soft);color:#1F5648}
+.at-badge.bad{background:var(--bad-soft);color:#8E3E2B}
+html[data-theme="dark"] .at-badge{background:rgba(255,255,255,.08);color:#B7BECB}
+html[data-theme="dark"] .at-badge.good{background:rgba(47,143,111,.2);color:#7ED6B8}
+html[data-theme="dark"] .at-badge.bad{background:rgba(184,86,60,.22);color:#F0A48F}
+.at-arrow{color:var(--muted);font-size:12px}
+.at-up{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#1F5648;background:rgba(47,143,111,.14);border-radius:999px;padding:3px 8px}
+.at-up .ic{width:12px;height:12px}
+html[data-theme="dark"] .at-up{color:#7ED6B8}
+.attempts-empty{font-size:13px;color:var(--muted);margin:0}
+
+/* Why CrossCheck overlay */
+.why-stats{display:grid;gap:12px;margin:14px 0 18px}
+.whycard{border:1px solid var(--line);border-radius:18px;padding:16px 18px;background:rgba(79,99,224,.05)}
+.whycard .wnum{font-family:var(--display);font-weight:900;font-size:34px;line-height:1;letter-spacing:-.02em;color:var(--sn);margin-bottom:8px}
+html[data-theme="dark"] .whycard .wnum{color:#A9B6FF}
+.whycard p{font-size:14px;line-height:1.5;margin:0 0 8px}
+.whycard .wsrc{font-family:var(--mono);font-size:10.5px;line-height:1.45;letter-spacing:.03em;color:var(--muted);margin-bottom:9px}
+.whycard .wwhy{font-size:13px;line-height:1.5;color:var(--ink2);background:rgba(79,99,224,.08);border-radius:11px;padding:8px 11px;margin-bottom:11px}
+.why-note{background:var(--gold-soft);border:1px solid rgba(226,164,85,.35);border-radius:16px;padding:13px 15px;margin:4px 0 8px}
+.why-note b{display:block;font-size:13px;margin-bottom:4px;color:var(--gold-ink)}
+.why-note p{font-size:13px;line-height:1.5;margin:0}
+html[data-theme="dark"] .whycard{background:rgba(79,99,224,.1);border-color:rgba(255,255,255,.1)}
+@media(max-width:640px){
+  .whycard{padding:13px 14px;border-radius:15px}
+  .whycard .wnum{font-size:29px}
+}
+
+/* external link warning */
+.overlay.extwarn{z-index:95}
+.extmodal{max-width:560px}
+.extmodal .exturl{font-family:var(--mono);font-size:11.5px;line-height:1.45;word-break:break-all;background:rgba(0,0,0,.06);border:1px solid var(--line);border-radius:11px;padding:9px 11px;margin:4px 0 12px;color:var(--ink2)}
+html[data-theme="dark"] .extmodal .exturl{background:rgba(255,255,255,.05)}
+.extmodal .ext-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.extmodal .ext-actions .btn{text-decoration:none}

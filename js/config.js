@@ -161,4 +161,36 @@
     "sub": "A clear plan is a starting point. Confirm dates, fees, and rules with the people involved."
   }
 ];
+  window.CROSSCHECK_PURPOSE = [
+  {
+    "id": "rand",
+    "num": "62%",
+    "body": "of students use AI tools for homework — up from 48% in May 2025. 67% say more AI use in school will harm critical thinking.",
+    "source": "RAND · American Youth Panel · Mar 2026",
+    "citation": "RAND, “Student Use of AI for Homework Rises as Concerns Grow About Critical Thinking Skills,” Mar 17, 2026 (American Youth Panel, Dec 2025, over 1,000 students ages 12–29).",
+    "url": "https://www.rand.org/news/press/2026/03/student-use-of-ai-for-homework-rises-as-concerns-grow.html",
+    "domain": "rand.org",
+    "why": "Shows how widespread student SI use already is. Supervision is now an everyday skill, not a niche one."
+  },
+  {
+    "id": "puppart",
+    "num": "52.1%",
+    "body": "of the time, students followed an AI tool’s wrong answer — a briefing on how it works didn’t help, and made them more likely to reject good answers.",
+    "source": "Puppart & Aru · arXiv:2503.10556 · 2026",
+    "citation": "Puppart & Aru, “A Brief AI Literacy Intervention Does Not Significantly Reduce Over-Reliance and Increases Under-Reliance on ChatGPT,” arXiv:2503.10556v2, Sep 18, 2026.",
+    "url": "https://arxiv.org/abs/2503.10556",
+    "domain": "arxiv.org",
+    "why": "Explaining SI isn’t enough. That’s why CrossCheck is practice, not a lecture: you review drafts, catch errors, and get feedback."
+  },
+  {
+    "id": "fang",
+    "num": "24% → 31%",
+    "body": "Planted errors at high dose raised reviewers’ detection of real errors — with no significant rise in false alarms.",
+    "source": "Fang et al. · “The Right Amount of Wrong” · 2026 · HBS AI Institute",
+    "citation": "Fang, Powell, Painter, Bate & Li, “The Right Amount of Wrong: Error Injection for AI Oversight,” 2026 (SSRN 7108438), summarized by HBS AI Institute, Oct 15, 2026. Study was with PharmD students in a simulated pharmacovigilance task — workplace training, not high-school students.",
+    "url": "https://aiinstitute.hbs.edu/staying-in-the-drivers-seat-designing-better-human-oversight-for-ai/",
+    "domain": "hbs.edu",
+    "why": "Error injection improved detection of real errors without more false alarms. That’s the mechanism CrossCheck turns into a game — including clean drafts so you practice calibrated trust, not just suspicion."
+  }
+];
 })();

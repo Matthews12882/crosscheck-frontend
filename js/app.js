@@ -9,6 +9,7 @@ var LEVELS = window.CROSSCHECK_LEVELS || [];
 var REASONS = window.CROSSCHECK_REASONS || [];
 var REASON_ICONS = window.CROSSCHECK_REASON_ICONS || [];
 var CARDS = window.CROSSCHECK_CARDS || [];
+var PURPOSE = window.CROSSCHECK_PURPOSE || [];
 var ROUNDS = (window.CROSSCHECK_ROUNDS || []).slice().sort(function(a,b){
   if(a.track !== b.track) return a.track < b.track ? -1 : 1;
   return a.level - b.level;
@@ -45,14 +46,14 @@ function themeStyle(m){
 function freshState(){
   return {
     screen:'landing', level:null, onboarded:false, obStep:0, obDir:1, _prevPct:0,
-    trackIdx:null, missionIdx:0, progress:{}, playbook:{},
+    trackIdx:null, missionIdx:0, progress:{}, history:{}, playbook:{},
     flag:null, flagDraft:null, nudge:null, nudgeUsed:false, fail:null,
-    tour:null, tourDone:false, overlay:null, theme:'dark', sound:true,
+    tour:null, tourDone:false, overlay:null, extLink:null, theme:'dark', sound:true,
     mp:false, mpPreset:'390x844', _prevView:'', devOpen:false
   };
 }
 var state = freshState();
-var SNAP_FIELDS = ['screen','level','onboarded','obStep','trackIdx','missionIdx','progress','playbook','flag','flagDraft','nudge','nudgeUsed','fail','tourDone','theme','sound','mpPreset'];
+var SNAP_FIELDS = ['screen','level','onboarded','obStep','trackIdx','missionIdx','progress','history','playbook','flag','flagDraft','nudge','nudgeUsed','fail','tourDone','theme','sound','mpPreset'];
 function snapshotState(){
   var o = {};
   SNAP_FIELDS.forEach(function(k){ o[k] = state[k]; });
@@ -67,13 +68,25 @@ function hydrate(saved){
   var f = freshState();
   if(!saved || typeof saved !== 'object') return f;
   SNAP_FIELDS.forEach(function(k){ if(k in saved) f[k] = saved[k]; });
-  f.tour = null; f.overlay = null; f.flagDraft = null; f.devOpen = false; f.mp = false; f._prevView = '';
+  f.tour = null; f.overlay = null; f.extLink = null; f.flagDraft = null; f.devOpen = false; f.mp = false; f._prevView = '';
   if(!f.level || !LEVELS.some(function(l){ return l.id === f.level; })) f.level = null;
   if(typeof f.trackIdx !== 'number' || !TRACKS[f.trackIdx]) f.trackIdx = null;
   if(f.screen === 'choose' && f.trackIdx !== null) f.screen = 'dashboard';
   if(f.screen === 'mission' && !(ROUNDS[f.missionIdx])) f.screen = f.onboarded ? 'dashboard' : 'landing';
   if(typeof f.progress !== 'object' || !f.progress) f.progress = {};
   Object.keys(f.progress).forEach(function(k){ if(!roundById(k)) delete f.progress[k]; });
+  if(!f.history || typeof f.history !== 'object' || Array.isArray(f.history)) f.history = {};
+  Object.keys(f.history).forEach(function(k){
+    if(!roundById(k) || !Array.isArray(f.history[k])) delete f.history[k];
+    else f.history[k] = f.history[k].filter(function(a){ return a && typeof a === 'object' && typeof a.outcome === 'string'; });
+  });
+  // Older saves only kept the latest completed result — seed history with it.
+  Object.keys(f.progress).forEach(function(k){
+    if(!Array.isArray(f.history[k]) || !f.history[k].length){
+      var p0 = f.progress[k] || {};
+      f.history[k] = [{ outcome:p0.outcome, xp:p0.xp || 0, clean:!!p0.clean, falseAlarm:!!p0.falseAlarm, bestReasonHit:!!p0.bestReasonHit, level:p0.level || f.level, at:0 }];
+    }
+  });
   if(typeof f.playbook !== 'object' || !f.playbook) f.playbook = {};
   if(f.flag && (!f.flag.reasons || !Array.isArray(f.flag.reasons))) f.flag = null;
   if(f.nudge && !f.nudge.type) f.nudge = null;
@@ -246,9 +259,16 @@ function devReset(){
 }
 
 /* ---------- navigation ---------- */
-function go(screen){ state.screen = screen; state.overlay = null; state.tour = null; state.devOpen = false; if(screen !== 'debrief') state.fail = null; render(); window.scrollTo(0,0); }
-function openOverlay(name){ state.overlay = name; state.devOpen = false; render(); }
-function closeOverlay(){ state.overlay = null; render(); }
+function go(screen){ state.screen = screen; state.overlay = null; state.extLink = null; state.tour = null; state.devOpen = false; if(screen !== 'debrief') state.fail = null; render(); window.scrollTo(0,0); }
+function openOverlay(name){ state.overlay = name; state.extLink = null; state.devOpen = false; render(); }
+function closeOverlay(){ state.overlay = null; state.extLink = null; render(); }
+function purposeById(id){ for(var i=0;i<PURPOSE.length;i++){ if(PURPOSE[i].id === id) return PURPOSE[i]; } return null; }
+function openExternal(id){
+  var s = purposeById(id); if(!s) return;
+  state.extLink = { id:id, url:s.url, label:s.source, domain:s.domain };
+  state.devOpen = false; render();
+}
+function closeExternal(){ state.extLink = null; render(); }
 function resetProgress(){
   if(!window.confirm('Erase saved progress and start over?')) return;
   try { localStorage.removeItem(STORAGE_KEY); } catch(e){}
@@ -575,6 +595,12 @@ function finalizeRound(outcome){
   var bestHit = !!(flag && m.bestReason && flag.reasons.indexOf(m.bestReason) > -1);
   var extras = flag ? flag.reasons.filter(function(r){ return r !== m.bestReason; }) : [];
   var failed = outcome === 'missed' || outcome === 'overflag';
+  var xp = failed ? 0 : (outcome === 'fixed' ? 100 : 150);
+  if(!Array.isArray(state.history[m.id])) state.history[m.id] = [];
+  state.history[m.id].push({
+    outcome: outcome, xp: xp, clean: !!m.clean, falseAlarm: falseAlarm,
+    bestReasonHit: bestHit, level: state.level, at: Date.now()
+  });
   if(failed){
     // Mistakes earn 0 XP and do not count as progress, unlock the next round, or unlock a Playbook card.
     state.fail = {
@@ -585,7 +611,6 @@ function finalizeRound(outcome){
       level: state.level, reasonMissed:false
     };
   } else {
-    var xp = outcome === 'fixed' ? 100 : 150;
     state.fail = null;
     state.progress[m.id] = {
       done:true, outcome:outcome, xp:xp,
@@ -704,7 +729,7 @@ function retryBarHTML(m){
 function retryCardHTML(){
   return '<div class="card retry-card" id="retry-card">' +
     '<div class="card-eyebrow"><span>' + ico('refresh') + '</span> TRY THIS ROUND AGAIN</div>' +
-    '<p class="retry-copy">You earned 0 XP and no progress on that attempt. Read what went wrong above, then confirm you understand the mistake to try again.</p>' +
+    '<p class="retry-copy">You earned 0 XP and no progress on that attempt. Read what went wrong above, then confirm you understand the mistake to try again. Fixing it on retry will show up as “Fixed after feedback” in your accuracy stats.</p>' +
     '<label class="ack-row"><input type="checkbox" id="ack-mistake" onchange="toggleRetryAck()"> <span>I read the feedback and understand what went wrong.</span></label>' +
     '<button class="btn primary wide" id="retry-btn" type="button" onclick="retryRound()" disabled>' + ico('refresh') + ' Try this round again</button>' +
   '</div>';
@@ -803,16 +828,22 @@ function viewLanding(){
   '</section>' +
 
   '<section class="section">' +
-    '<div class="sec-head reveal"><div class="kicker">Why this exists</div><h2>Detectors ask who wrote it. We ask who checked it.</h2></div>' +
+    '<div class="sec-head reveal"><div class="kicker">Why this exists</div><h2>Detectors ask who wrote it. We ask who checked it.</h2>' +
+      '<p class="sec-sub">CrossCheck is built to make SI supervision practiceable — because SI is already in schoolwork, jobs, and everyday decisions. Click any finding to see the source behind it.</p>' +
+      '<div class="sec-actions"><button class="btn sm outline" onclick="openOverlay(\'why\')">' + ico('compass') + ' Why CrossCheck — purpose &amp; sources</button></div>' +
+    '</div>' +
     '<div class="statsg stagger reveal">' +
-      '<div class="statg"><div class="num">62%</div><p>of students use AI tools for homework — up from 48% in May 2025. 67% say more AI use in school will harm critical thinking.</p><div class="src">RAND · American Youth Panel · Mar 2026</div></div>' +
-      '<div class="statg"><div class="num">52.1%</div><p>of the time, students followed an AI tool’s wrong answer — a briefing on how it works didn’t help, and made them more likely to reject good answers.</p><div class="src">Puppart &amp; Aru · arXiv:2503.10556 · 2026</div></div>' +
-      '<div class="statg"><div class="num">24% → 31%</div><p>Planted errors at high dose raised reviewers’ detection of real errors — with no significant rise in false alarms.</p><div class="src">Fang et al. · “The Right Amount of Wrong” · 2026 · HBS AI Institute</div></div>' +
+      PURPOSE.map(function(s){
+        return '<a class="statg statlink" href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer" onclick="event.preventDefault();openExternal(\'' + esc(s.id) + '\')" aria-label="Read the source for ' + esc(s.num) + ' — opens external site warning">' +
+          '<div class="num">' + esc(s.num) + '</div><p>' + esc(s.body) + '</p>' +
+          '<div class="src">' + esc(s.source) + '</div>' +
+          '<span class="stat-cta">' + ico('ext') + ' View source</span></a>';
+      }).join('') +
     '</div>' +
   '</section>' +
 
   '<footer class="foot">' +
-    '<span><button class="linkbtn" onclick="openOverlay(\'privacy\')">Privacy</button> · <button class="linkbtn" onclick="openOverlay(\'how\')">About this prototype</button></span>' +
+    '<span><button class="linkbtn" onclick="openOverlay(\'why\')">Why CrossCheck</button> · <button class="linkbtn" onclick="openOverlay(\'privacy\')">Privacy</button> · <button class="linkbtn" onclick="openOverlay(\'how\')">About this prototype</button></span>' +
     '<p class="foot-disclaimer">Educational simulation only. All drafts, studies, statistics, names, and scenarios inside the rounds are made up for practice — not real facts, sources, or advice.</p>' +
   '</footer>';
 }
@@ -903,7 +934,7 @@ function viewChoose(){
 
 function viewDashboard(){
   var doneCount = Object.keys(state.progress).length;
-  var caught = Object.keys(state.progress).filter(function(k){ return state.progress[k].outcome === 'caught'; }).length;
+  var r = computeReport();
   var pw = Object.keys(state.playbook).filter(function(k){ return CARDS.some(function(c){ return c.id === k; }); }).length;
   var xp = totalXp(), rank = rankFor(xp, doneCount), pct = xpPct(xp);
   var ti = (typeof state.trackIdx === 'number' && TRACKS[state.trackIdx]) ? state.trackIdx : 0;
@@ -956,9 +987,16 @@ function viewDashboard(){
       '</div>' +
       '<div class="player-stats">' +
         '<div class="pstat"><b>' + doneCount + '<span>/' + ROUNDS.length + '</span></b><small>CLEARED</small></div>' +
-        '<div class="pstat"><b>' + caught + '<span>/' + ROUNDS.filter(function(m){ return !m.clean; }).length + '</span></b><small>CAUGHT</small></div>' +
-        '<div class="pstat"><b>' + pw + '<span>/' + CARDS.length + '</span></b><small>CARDS</small></div>' +
+        '<div class="pstat"><b>' + r.firstTryCaught + '<span>/' + r.errorRounds + '</span></b><small>FIRST-TRY CATCH</small></div>' +
+        '<div class="pstat"><b>' + r.improved + '</b><small>FIXED AFTER FEEDBACK</small></div>' +
+        '<div class="pstat"><b>' + r.falseAlarms + '</b><small>FALSE ALARMS</small></div>' +
       '</div>' +
+    '</div>' +
+    '<div class="skill-panel">' +
+      '<div class="sp-tx"><span class="kicker">Your supervision accuracy</span>' +
+        '<b class="sp-title">' + esc(accuracyHeadline(r)) + '</b>' +
+        '<p class="sp-sub">' + esc(accuracyNote(r)) + '</p></div>' +
+      '<button class="btn primary" onclick="go(\'report\')">' + ico('idcard') + ' My accuracy &amp; report card →</button>' +
     '</div>' +
     '<div class="tracktabs" role="tablist" aria-label="Tracks">' +
       TRACKS.map(function(t, k){
@@ -968,11 +1006,11 @@ function viewDashboard(){
       }).join('') +
     '</div>' +
     '<p class="trackdesc">' + esc(track.audience) + ' · ' + esc(track.desc) + '<span class="roundprog" aria-label="Round progress">' + dots + '</span></p>' +
-    (allDone ? '<div class="round-done-card"><span class="avatar xl brandav">' + ico('seal') + '</span><h3>Track complete</h3><p>You finished all 4 rounds in ' + esc(track.name) + '. Try another track or check your Report Card.</p><button class="btn primary" onclick="go(\'report\')">' + ico('idcard') + ' Preview Report Card</button></div>' : '') +
+    (allDone ? '<div class="round-done-card"><span class="avatar xl brandav">' + ico('seal') + '</span><h3>Track complete</h3><p>You finished all 4 rounds in ' + esc(track.name) + '. Try another track or check your accuracy report card.</p><button class="btn primary" onclick="go(\'report\')">' + ico('idcard') + ' My accuracy &amp; report card</button></div>' : '') +
     '<div class="roundgrid">' + cardsHtml + '</div>' +
     '<div class="dash-actions">' +
       '<button class="btn outline" onclick="openOverlay(\'playbook\')">' + ico('cards') + ' Open Playbook (' + pw + '/' + CARDS.length + ')</button>' +
-      '<button class="btn outline" onclick="go(\'report\')">' + ico('idcard') + ' Preview Report Card</button>' +
+      '<button class="btn outline" onclick="go(\'report\')">' + ico('idcard') + ' My accuracy &amp; report card</button>' +
       '<button class="btn outline" onclick="openLevel(\'dashboard\')">' + ico('compass') + ' Change level</button>' +
     '</div>' +
   '</section>';
@@ -1045,6 +1083,7 @@ function viewDebrief(){
   var nextHtml = failed ? retryBarHTML(m) : nextActionHTML(m);
   var nm = failed ? null : nextRoundOf(m);
   var lvl = LEVELS.filter(function(l){ return l.id === p.level; })[0] || levelObj();
+  var accuracyR = computeReport();
   return '<section class="debrief" style="' + themeStyle(m) + '">' +
     '<div class="hud">' +
       '<button class="btn outline sm" onclick="go(\'dashboard\')">← Rounds</button>' +
@@ -1062,6 +1101,7 @@ function viewDebrief(){
       '<span class="reschip">' + ico('alert') + ' False alarms <b>' + (p.falseAlarm ? 1 : 0) + '</b></span>' +
       '<span class="reschip">' + ico('compass') + ' Level <b>' + esc(lvl.name) + '</b></span>' +
     '</div>' +
+    progressStripHTML(accuracyR) +
     '<div class="dgrid stagger">' +
       '<div>' +
         reasonCardHTML(p, m) +
@@ -1095,29 +1135,99 @@ function viewDebrief(){
   '</section>';
 }
 
+function isFailedOutcome(o){ return o === 'missed' || o === 'overflag'; }
+function isGoodOutcome(o){ return o === 'caught' || o === 'fixed' || o === 'clean'; }
+function attemptOutcomeLabel(a){
+  if(!a) return '';
+  if(a.outcome === 'caught') return 'Caught first try';
+  if(a.outcome === 'fixed') return 'Fixed after a nudge';
+  if(a.outcome === 'missed') return 'Missed';
+  if(a.outcome === 'clean') return 'Clean draft · shipped';
+  if(a.outcome === 'overflag') return 'Over-flagged clean draft';
+  return String(a.outcome || '');
+}
+function attemptsFor(id){
+  var h = state.history && state.history[id];
+  return (Array.isArray(h) ? h : []).filter(function(a){ return a && a.outcome; });
+}
 function computeReport(){
   var entries = Object.keys(state.progress).map(function(k){ return state.progress[k]; });
   var completed = entries.length;
-  var errorEntries = entries.filter(function(p){ return !p.clean; });
-  var errorRounds = errorEntries.length;
-  var caughtFirst = entries.filter(function(p){ return p.outcome === 'caught'; }).length;
-  var nudged = entries.filter(function(p){ return p.outcome === 'fixed'; }).length;
-  var missed = entries.filter(function(p){ return p.outcome === 'missed'; }).length;
-  var falseAlarms = entries.reduce(function(a,p){ return a + (p.falseAlarm ? 1 : 0); }, 0);
-  var cleanOverflag = entries.some(function(p){ return p.clean && p.falseAlarm; });
+  var attempted = [];
+  ROUNDS.forEach(function(m){
+    var hist = attemptsFor(m.id);
+    if(hist.length) attempted.push({ m:m, attempts:hist, first:hist[0], latest:hist[hist.length - 1] });
+  });
+  var errorAttempted = attempted.filter(function(x){ return !x.m.clean; });
+  var errorRounds = errorAttempted.length;
+  var firstTryCaught = errorAttempted.filter(function(x){ return x.first.outcome === 'caught'; }).length;
+  var caughtFirst = firstTryCaught;
+  var nudged = attempted.filter(function(x){ return x.latest.outcome === 'fixed'; }).length;
+  var missed = attempted.filter(function(x){ return x.latest.outcome === 'missed'; }).length;
+  var improved = attempted.filter(function(x){ return isFailedOutcome(x.first.outcome) && isGoodOutcome(x.latest.outcome); }).length;
+  var falseAlarms = attempted.filter(function(x){ return !!x.latest.falseAlarm; }).length;
+  var cleanAttempted = attempted.filter(function(x){ return !!x.m.clean; });
+  var cleanCurrent = cleanAttempted.filter(function(x){ return x.latest.outcome === 'clean'; }).length;
+  var calibration = cleanAttempted.length ? Math.round(cleanCurrent * 100 / cleanAttempted.length) : null;
+  var cleanOverflag = attempted.some(function(x){ return x.latest.outcome === 'overflag'; });
+  var attemptsTotal = attempted.reduce(function(a,x){ return a + x.attempts.length; }, 0);
   var xp = entries.reduce(function(a,p){ return a + (p.xp || 0); }, 0);
-  var detection = errorRounds ? Math.round(caughtFirst * 100 / errorRounds) : 0;
-  var calibration = completed ? Math.max(0, 100 - falseAlarms * 25) : 0;
+  var detection = errorRounds ? Math.round(firstTryCaught * 100 / errorRounds) : 0;
   var rank = rankFor(xp, completed), stars = starsFor(xp);
   var nextSkill;
-  if(completed === 0) nextSkill = 'Finish Round 1 to start your record.';
+  if(completed === 0 && !attemptsTotal) nextSkill = 'Finish Round 1 to start your record.';
+  else if(falseAlarms > 0) nextSkill = 'When a draft holds up, don’t invent a problem — ship it as-is.';
   else if(cleanOverflag) nextSkill = 'When a draft holds up, don’t invent a problem — ship it as-is.';
   else if(missed > 0) nextSkill = 'Read each claim against the situation — try Beginner if you want a gentle nudge.';
-  else if(falseAlarms > 0) nextSkill = 'Don’t flag good work — calibration counts as much as catching errors.';
-  else if(nudged > caughtFirst) nextSkill = 'Try to spot the mistake before your first click on Fix and ship.';
+  else if(errorRounds && firstTryCaught === 0) nextSkill = 'On your next round, check each claim against the situation before clicking Fix and ship.';
+  else if(improved > 0 && firstTryCaught < errorRounds) nextSkill = 'You’re improving after feedback — try to catch the next mistake before your first call.';
+  else if(firstTryCaught < errorRounds) nextSkill = 'Try to spot the mistake before your first click on Fix and ship.';
   else if(completed < ROUNDS.length) nextSkill = 'Next up: finish the remaining rounds.';
   else nextSkill = 'All three tracks shipped — replay a round or try another level.';
-  return {completed:completed, errorRounds:errorRounds, caughtFirst:caughtFirst, nudged:nudged, missed:missed, falseAlarms:falseAlarms, xp:xp, detection:detection, calibration:calibration, rank:rank, stars:stars, nextSkill:nextSkill};
+  return {completed:completed, attempted:attempted, attemptsTotal:attemptsTotal, errorRounds:errorRounds, firstTryCaught:firstTryCaught, caughtFirst:caughtFirst, nudged:nudged, missed:missed, improved:improved, falseAlarms:falseAlarms, cleanAttempted:cleanAttempted.length, xp:xp, detection:detection, calibration:calibration, rank:rank, stars:stars, nextSkill:nextSkill};
+}
+function accuracyHeadline(r){
+  if(!r.errorRounds) return 'No error rounds tried yet';
+  return r.firstTryCaught + ' of ' + r.errorRounds + ' errors caught first try (' + r.detection + '%)';
+}
+function accuracyNote(r){
+  var bits = [];
+  if(r.improved > 0) bits.push('You fixed ' + r.improved + ' after reading the debrief — that’s real improvement.');
+  if(r.falseAlarms > 0) bits.push(r.falseAlarms + ' false alarm' + (r.falseAlarms > 1 ? 's' : '') + ' on good work — ship clean drafts as-is.');
+  if(r.missed > 0) bits.push(r.missed + ' missed — read the debrief and retry to improve.');
+  if(r.cleanAttempted && r.calibration === 100) bits.push('Clean drafts: 100% shipped without a false alarm.');
+  if(!bits.length){
+    if(r.errorRounds) bits.push(r.firstTryCaught === r.errorRounds ? 'Every error round caught first try so far — keep checking each claim.' : 'Keep checking each claim against the situation.');
+    else bits.push('Play a round to start tracking your accuracy.');
+  }
+  return bits.join(' ');
+}
+function progressStripHTML(r){
+  var det = r.errorRounds ? r.detection + '%' : '—';
+  var cal = (r.calibration === null || r.calibration === undefined) ? '—' : r.calibration + '%';
+  return '<div class="progress-strip">' +
+    '<div class="ps-tx">' +
+      '<span class="kicker">Your accuracy so far</span>' +
+      '<b>' + esc(accuracyHeadline(r)) + '</b>' +
+      '<span>' + esc(accuracyNote(r)) + '</span>' +
+    '</div>' +
+    '<div class="ps-metrics">' +
+      '<div class="ps-m"><b>' + r.improved + '</b><span>Fixed after feedback</span></div>' +
+      '<div class="ps-m"><b>' + r.falseAlarms + '</b><span>False alarms</span></div>' +
+      '<div class="ps-m"><b>' + det + '</b><span>First-try detection</span></div>' +
+      '<div class="ps-m"><b>' + cal + '</b><span>Calibration</span></div>' +
+    '</div>' +
+    '<button class="btn outline sm" onclick="go(\'report\')">' + ico('idcard') + ' My accuracy &amp; report card</button>' +
+  '</div>';
+}
+function whyCardHTML(s, i){
+  return '<div class="whycard" style="--sn:' + ['#3E50C4','#256F5A','#A96A20'][i % 3] + '">' +
+    '<div class="wnum">' + esc(s.num) + '</div>' +
+    '<p>' + esc(s.body) + '</p>' +
+    '<div class="wsrc">' + esc(s.citation) + '</div>' +
+    '<div class="wwhy"><b>Why it shaped CrossCheck:</b> ' + esc(s.why) + '</div>' +
+    '<button type="button" class="btn sm outline" onclick="openExternal(\'' + esc(s.id) + '\')">' + ico('ext') + ' View source · ' + esc(s.domain) + '</button>' +
+  '</div>';
 }
 function cardHTML(c, unlocked){
   return '<div class="ccard ' + (unlocked ? 'unlocked' : 'locked') + '"><span class="cic">' + (unlocked ? ico(c.icon) : ico('lock')) + '</span><div><b>' + esc(c.title) + '</b><span>' + esc(c.sub) + '</span></div></div>';
@@ -1128,32 +1238,52 @@ function viewReport(){
   var pct = xpPct(r.xp);
   var starsHtml = '';
   for(var k = 1; k <= 3; k++){ starsHtml += '<span class="' + (k <= r.stars ? 'on' : '') + '">★</span>'; }
+  var calVal = (r.calibration === null || r.calibration === undefined) ? null : r.calibration;
+  var attemptRows = r.attempted.map(function(x){
+    var firstL = attemptOutcomeLabel(x.first), lastL = attemptOutcomeLabel(x.latest);
+    var improved = isFailedOutcome(x.first.outcome) && isGoodOutcome(x.latest.outcome);
+    var firstCls = isGoodOutcome(x.first.outcome) ? ' good' : (isFailedOutcome(x.first.outcome) ? ' bad' : '');
+    var lastCls = isGoodOutcome(x.latest.outcome) ? ' good' : (isFailedOutcome(x.latest.outcome) ? ' bad' : '');
+    return '<div class="attrow' + (improved ? ' improved' : '') + '">' +
+      '<div class="at-tx"><b>' + esc(x.m.title) + '</b><span>' + esc(x.m.subject) + ' · ' + x.attempts.length + ' attempt' + (x.attempts.length > 1 ? 's' : '') + '</span></div>' +
+      '<div class="at-flow">' +
+        (x.attempts.length > 1 ? '<span class="at-badge' + firstCls + '">' + esc(firstL) + '</span><span class="at-arrow">→</span>' : '') +
+        '<span class="at-badge' + lastCls + '">' + esc(lastL) + '</span>' +
+        (improved ? '<span class="at-up">' + ico('trend') + ' Improved</span>' : '') +
+      '</div></div>';
+  }).join('');
   return '<section class="report">' +
     '<div class="report-head">' +
       '<span class="pill darkpill">Formative feedback — not a validated credential</span>' +
       '<h1>Supervision Report Card</h1>' +
-      '<p>' + (r.completed === 0 ? 'Preview — ship a round to start your record.' : 'Built from your latest run of each round. Honest counts, no black box.') + '</p>' +
+      '<p>' + (r.attemptsTotal === 0 ? 'Preview — play a round to start your record.' : 'Built from your first attempts and retries. See your accuracy and where you’re improving.') + '</p>' +
     '</div>' +
     '<div class="rgrid stagger">' +
-      '<div class="card idcard">' +
-        '<div class="idcard-top">' +
-          '<div class="id-rank"><span class="avatar xl">' + mascot('happy', true) + '</span><div><small>Rank</small><b>' + r.rank + '</b></div></div>' +
-          '<div class="stars" aria-label="' + r.stars + ' of 3 stars">' + starsHtml + '</div>' +
+      '<div>' +
+        '<div class="card idcard">' +
+          '<div class="idcard-top">' +
+            '<div class="id-rank"><span class="avatar xl">' + mascot('happy', true) + '</span><div><small>Rank</small><b>' + r.rank + '</b></div></div>' +
+            '<div class="stars" aria-label="' + r.stars + ' of 3 stars">' + starsHtml + '</div>' +
+          '</div>' +
+          '<div class="xpbig"><i style="--w:' + pct + '%"></i></div>' +
+          '<div class="xpline">' + r.xp + ' / ' + MAX_XP + ' XP · ' + r.completed + ' of ' + ROUNDS.length + ' rounds shipped</div>' +
+          '<div class="tiles stagger">' +
+            '<div class="tile"><div class="v">' + r.firstTryCaught + '<small> / ' + r.errorRounds + '</small></div><div class="l">Errors caught first try</div></div>' +
+            '<div class="tile"><div class="v">' + r.improved + '</div><div class="l">Fixed after feedback (improved)</div></div>' +
+            '<div class="tile"><div class="v">' + r.falseAlarms + '</div><div class="l">False alarms on good work</div></div>' +
+            '<div class="tile"><div class="v">' + r.completed + '<small> / ' + ROUNDS.length + '</small></div><div class="l">Rounds shipped</div></div>' +
+          '</div>' +
+          '<div class="bars">' +
+            '<div class="bar-row"><span class="bl">First-try detection</span><div class="bar"><i style="--w:' + r.detection + '%"></i></div><span class="bv">' + (r.errorRounds ? r.detection + '%' : '—') + '</span></div>' +
+            '<div class="bar-row"><span class="bl">Calibration</span><div class="bar"><i class="' + (r.falseAlarms > 0 ? 'warn' : '') + '" style="--w:' + (calVal || 0) + '%"></i></div><span class="bv">' + (calVal === null ? '—' : calVal + '%') + '</span></div>' +
+          '</div>' +
+          '<div class="next-skill">' + ico('target') + ' <span><b>Next skill:</b> ' + esc(r.nextSkill) + '</span></div>' +
+          '<p class="fineprint">Formative feedback, not a validated credential. These are practice results in this browser — not proof of learning gains. CrossCheck is built to help you practice supervision; this card shows your progress doing that. Demo scoring is simplified.</p>' +
         '</div>' +
-        '<div class="xpbig"><i style="--w:' + pct + '%"></i></div>' +
-        '<div class="xpline">' + r.xp + ' / ' + MAX_XP + ' XP · ' + r.completed + ' of ' + ROUNDS.length + ' rounds shipped</div>' +
-        '<div class="tiles stagger">' +
-          '<div class="tile"><div class="v">' + r.caughtFirst + '<small> / ' + r.errorRounds + '</small></div><div class="l">Errors caught first try</div></div>' +
-          '<div class="tile"><div class="v">' + r.nudged + '</div><div class="l">Fixed after a nudge</div></div>' +
-          '<div class="tile"><div class="v">' + r.falseAlarms + '</div><div class="l">False alarms (good work flagged)</div></div>' +
-          '<div class="tile"><div class="v">' + r.completed + '<small> / ' + ROUNDS.length + '</small></div><div class="l">Rounds shipped</div></div>' +
+        '<div class="card attempts-card">' +
+          '<div class="card-eyebrow">' + ico('trend') + ' YOUR ATTEMPTS &amp; IMPROVEMENT</div>' +
+          (attemptRows ? '<div class="attemptlist">' + attemptRows + '</div>' : '<p class="attempts-empty">No attempts yet. Play a round and your accuracy and improvement will show up here.</p>') +
         '</div>' +
-        '<div class="bars">' +
-          '<div class="bar-row"><span class="bl">First-try detection</span><div class="bar"><i style="--w:' + r.detection + '%"></i></div><span class="bv">' + (r.errorRounds ? r.detection + '%' : '—') + '</span></div>' +
-          '<div class="bar-row"><span class="bl">Calibration</span><div class="bar"><i class="' + (r.falseAlarms > 0 ? 'warn' : '') + '" style="--w:' + r.calibration + '%"></i></div><span class="bv">' + r.calibration + '%</span></div>' +
-        '</div>' +
-        '<div class="next-skill">' + ico('target') + ' <span><b>Next skill:</b> ' + esc(r.nextSkill) + '</span></div>' +
-        '<p class="fineprint">Formative feedback, not a validated credential. We haven’t yet measured learning gains on students — a pre/post error-spotting test and a delayed follow-up are planned next. Demo scoring is simplified.</p>' +
       '</div>' +
       '<div>' +
         '<div class="card playbook-card">' +
@@ -1175,6 +1305,25 @@ function viewReport(){
 }
 
 function viewOverlay(){
+  if(state.overlay === 'why'){
+    return '<div class="overlay" onclick="if(event.target===this)closeOverlay()"><div class="modal why-modal">' +
+      '<div class="modal-top"><span class="kicker" style="color:#3E50C4">' + ico('compass') + ' Why CrossCheck</span><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div>' +
+      '<h2>Why CrossCheck exists</h2>' +
+      '<p><b>Super Intelligence (SI)</b> — formerly known as AI — is already in schoolwork, jobs, and everyday decisions. The skill that matters now is <b>supervision</b>: checking its work, catching its mistakes, and still trusting what checks out. CrossCheck exists to make that skill practiceable — not to teach you to distrust every tool.</p>' +
+      '<p>The findings below are why we built it. Click any source to read the original — we’ll warn you before opening an external site.</p>' +
+      '<div class="why-stats">' + PURPOSE.map(whyCardHTML).join('') + '</div>' +
+      '<div class="why-note">' +
+        '<b>What this evidence can — and can’t — tell us</b>' +
+        '<p>Fang et al. studied pharmacy students reviewing simulated AI summaries at work — not high-school students, and not CrossCheck. Together these findings suggest this approach <b>could</b> work; they do not prove CrossCheck improves learning. Your accuracy stats show your in-game practice, not a validated learning gain. We say that plainly so the claim we do make is one you can trust: this is a serious attempt to make SI supervision practiceable.</p>' +
+      '</div>' +
+      '<h3>What CrossCheck is — and isn’t</h3>' +
+      '<p>It is practice at the skill that comes after the tool: supervision. It is not a detector, not a homework-solver, and not a ban on SI. Some drafts are clean on purpose — not over-flagging is part of supervision.</p>' +
+      '<div class="row" style="flex-wrap:wrap;margin-top:14px">' +
+        '<button class="btn primary" onclick="closeOverlay();startFlow()">' + ico('play') + ' ' + (state.onboarded ? 'Continue' : 'Start') + '</button>' +
+        '<button class="btn dark" onclick="closeOverlay()">Close</button>' +
+      '</div>' +
+    '</div></div>';
+  }
   if(state.overlay === 'playbook'){
     var n = Object.keys(state.playbook).filter(function(k){ return CARDS.some(function(c){ return c.id === k; }); }).length;
     return '<div class="overlay" onclick="if(event.target===this)closeOverlay()"><div class="modal">' +
@@ -1192,7 +1341,7 @@ function viewOverlay(){
       '<h2>Privacy</h2>' +
       '<p><b>No accounts, no names.</b> Progress, level, theme, and sound preference are saved in this browser with localStorage, so a reload keeps your place. Nothing is sent to a server, and no name, email, or school is collected. There are no analytics or trackers. Nothing is sold or shared.</p>' +
       '<p><b>Safety.</b> You can leave any round at any time. Mistakes here are for learning, not grades.</p>' +
-      '<p><b>This prototype:</b> no network calls. You can erase local data at any time.</p>' +
+      '<p><b>This prototype:</b> no server calls. Source links open an external site in a new tab only after you confirm a warning. You can erase local data at any time.</p>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm dark" onclick="closeOverlay()">Close</button><button class="btn sm" onclick="closeOverlay();resetProgress()">Erase saved progress</button></div>' +
     '</div></div>';
   }
@@ -1225,13 +1374,14 @@ function viewOverlay(){
       '</div>' +
       '<p class="fineprint">Some drafts are clean on purpose — not over-flagging is part of supervision.</p>' +
       '<h3>Why this exists</h3>' +
-      '<p><b>62%</b> of students use AI tools for homework (up from 48% in May 2025) and 67% say more AI use in school will harm critical thinking. <i>RAND, American Youth Panel, Mar 17, 2026.</i></p>' +
-      '<p>A briefing on how SI works did not reduce over-reliance: students followed its wrong answers in <b>52.1%</b> of trials — and became more likely to reject correct ones. <i>Puppart &amp; Aru, arXiv:2503.10556, 2026.</i></p>' +
-      '<p>Planted errors at high dose lifted reviewers’ detection of real errors from <b>~24% to ~31%</b> — with no significant rise in false alarms. <i>Fang et al., “The Right Amount of Wrong: Error Injection for AI Oversight,” 2026 (HBS AI Institute summary).</i></p>' +
+      PURPOSE.map(function(s){
+        return '<p><b>' + esc(s.num) + '</b> ' + esc(s.body) + ' <i>' + esc(s.source) + '.</i> <button class="linkbtn" onclick="openExternal(\'' + esc(s.id) + '\')">View source ↗</button></p>';
+      }).join('') +
+      '<p><button class="btn sm outline" onclick="openOverlay(\'why\')">' + ico('compass') + ' Why CrossCheck — full purpose &amp; sources</button></p>' +
       '<h3>What it is not</h3>' +
       '<p>Not a detector. Not a homework-solver. Not a ban. It’s practice at the skill that comes after the tool: supervision.</p>' +
-      '<p><b>Honest limits:</b> this is a prototype. We haven’t yet proven that it improves students’ supervision — a small pre/post error-spotting test (plus a delayed follow-up) is planned next. The Report Card is formative feedback, not a validated credential.</p>' +
-      '<p class="fineprint">Built for the Presidential SI Challenge 2026 · sources in ideas/crosscheck.md. Every planted mistake is fiction inside the draft and labeled as such in the debrief; debrief facts are verified before classroom use. Later versions will add back live pushback, source checks, and multi-step revisions.</p>' +
+      '<p><b>Honest limits:</b> this is a prototype built to help students practice supervision. The research behind the approach suggests it <b>could</b> help; it does not yet prove CrossCheck improves learning. Your accuracy stats show your in-game progress, not a validated learning gain. The Report Card is formative feedback, not a validated credential.</p>' +
+      '<p class="fineprint">Built for the Presidential SI Challenge 2026 · full sources in Why CrossCheck. Every planted mistake is fiction inside the draft and labeled as such in the debrief; debrief facts are verified before classroom use. Later versions will add back live pushback, source checks, and multi-step revisions.</p>' +
       '<div class="row" style="flex-wrap:wrap;margin-top:12px">' +
         '<button class="btn sm primary" onclick="closeOverlay();startFlow()">' + ico('play') + ' ' + (state.onboarded ? 'Continue' : 'Start') + '</button>' +
         '<button class="btn sm dark" onclick="closeOverlay()">Close</button>' +
@@ -1239,6 +1389,21 @@ function viewOverlay(){
     '</div></div>';
   }
   return '';
+}
+function viewExternalWarning(){
+  if(!state.extLink) return '';
+  var l = state.extLink;
+  return '<div class="overlay extwarn" onclick="if(event.target===this)closeExternal()"><div class="modal extmodal" role="alertdialog" aria-modal="true" aria-labelledby="extwarn-title">' +
+    '<div class="modal-top"><span class="kicker" style="color:#B7792B">' + ico('ext') + ' Leaving CrossCheck</span><button class="x" onclick="closeExternal()" aria-label="Close">×</button></div>' +
+    '<h2 id="extwarn-title">Visit an external site?</h2>' +
+    '<p>You’re about to leave CrossCheck and visit <b>' + esc(l.label) + '</b>.</p>' +
+    '<div class="exturl">' + esc(l.url) + '</div>' +
+    '<p>This links to an external site (<b>' + esc(l.domain) + '</b>). CrossCheck doesn’t control or endorse what’s there. It will open in a new tab.</p>' +
+    '<div class="ext-actions">' +
+      '<a class="btn primary" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer" onclick="setTimeout(closeExternal,0)">' + ico('ext') + ' Proceed to ' + esc(l.domain) + '</a>' +
+      '<button class="btn dark" onclick="closeExternal()">Stay on CrossCheck</button>' +
+    '</div>' +
+  '</div></div>';
 }
 
 /* ---------- render ---------- */
@@ -1275,7 +1440,7 @@ function render(){
   var animate = key !== state._prevView;
   state._prevView = key;
   $('app').innerHTML = '<div class="screen' + (animate ? ' anim' : '') + '">' + html + '</div>';
-  $('modal-root').innerHTML = state.overlay ? viewOverlay() : '';
+  $('modal-root').innerHTML = (state.overlay ? viewOverlay() : '') + viewExternalWarning();
   applyTheme();
   document.body.dataset.screen = state.screen || '';
   var badge = $('pb-badge');
@@ -1418,6 +1583,7 @@ window.addEventListener('keydown', function(e){
   if(e.key !== 'Escape') return;
   if(state.mp){ closeMobilePreview(); }
   else if(state.devOpen){ state.devOpen = false; syncDevMenu(); }
+  else if(state.extLink){ closeExternal(); }
   else if(state.overlay){ closeOverlay(); }
 });
 document.addEventListener('click', function(e){
@@ -1444,6 +1610,7 @@ window.CROSSCHECK_DEBUG = { state:function(){ return JSON.parse(JSON.stringify(s
 
 /* expose handlers used by inline onclick attributes */
 window.go = go; window.openOverlay = openOverlay; window.closeOverlay = closeOverlay; window.toggleTheme = toggleTheme;
+window.openExternal = openExternal; window.closeExternal = closeExternal;
 window.resetProgress = resetProgress; window.startFlow = startFlow; window.openLevel = openLevel; window.pickLevel = pickLevel;
 window.closeLevel = closeLevel; window.obNext = obNext; window.obBack = obBack; window.finishIntro = finishIntro;
 window.pickTrack = pickTrack; window.setTrack = setTrack; window.openMission = openMission; window.startRound = startRound;

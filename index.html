@@ -60,6 +60,8 @@
     <symbol id="i-quote" viewBox="0 0 24 24"><path d="M9.5 6.5H5.8A1.8 1.8 0 004 8.3v3.4a1.8 1.8 0 001.8 1.8h2.4v1.2c0 1.6-1 2.8-2.6 3.3M19 6.5h-3.7a1.8 1.8 0 00-1.8 1.8v3.4a1.8 1.8 0 001.8 1.8h2.4v1.2c0 1.6-1 2.8-2.6 3.3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="18" cy="12" r="1.8" fill="currentColor"/></symbol>
     <symbol id="i-tools" viewBox="0 0 24 24"><path d="M4 7h8M16 7h4M4 17h4M12 17h8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="14" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
+    <symbol id="i-ext" viewBox="0 0 24 24"><path d="M13 5h6v6M19 5l-8 8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 14v4a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 014 18V7a1.5 1.5 0 011.5-1.5H9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-trend" viewBox="0 0 24 24"><path d="M4 17l5.5-5.5 3.5 3.5L20 8M20 8h-5M20 8v5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </defs>
 </svg>
 <div class="bg-scene" aria-hidden="true">
@@ -78,6 +80,7 @@
       <span><span class="bt">CrossCheck</span><small>SI supervision game</small></span>
     </button>
     <nav class="tnav">
+      <button class="tlink whybtn" onclick="openOverlay('why')">Why CrossCheck</button>
       <button class="tlink" onclick="openOverlay('how')">How to play</button>
       <button class="tlink" onclick="openOverlay('playbook')">Playbook <span class="badge" id="pb-badge">0</span></button>
       <button class="tlink" onclick="openOverlay('privacy')">Privacy</button>
