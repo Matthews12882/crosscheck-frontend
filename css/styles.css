@@ -20,8 +20,16 @@
   --pline:rgba(255,255,255,.10);
   --glass:rgba(255,255,255,.045); --glass2:rgba(255,255,255,.075);
   --hover:rgba(255,255,255,.07);
-  --topbar:rgba(9,13,21,.78);
-  --bgart:#0B0F17;
+  --topbar:rgba(7,11,20,.78);
+  --bgart:#070B14;
+  --bg-base:#070B14;
+  --bg-grid-minor:rgba(255,255,255,.042);
+  --bg-grid-major:rgba(255,255,255,.075);
+  --bg-line:rgba(255,255,255,.10);
+  --bg-glow-1:rgba(79,99,224,.30);
+  --bg-glow-2:rgba(47,143,111,.17);
+  --bg-glow-3:rgba(226,164,85,.12);
+  --bg-vignette:rgba(3,6,11,.58);
   --heroH:#F6F4EF; --hl1:#E7B770; --hl2:#A9B6FF;
   --kicker-c:#E2A455; --statnum:#E2A455;
   --eyebrow-c:#E2A455; --eyebrow-b:rgba(226,164,85,.32); --eyebrow-bg:rgba(226,164,85,.10); --eyebrow-dot:#E2A455;
@@ -35,8 +43,16 @@ html[data-theme="light"]{
   --pline:rgba(23,27,36,.11);
   --glass:rgba(255,255,255,.82); --glass2:#ffffff;
   --hover:rgba(23,27,36,.055);
-  --topbar:rgba(239,234,225,.88);
-  --bgart:#EFEAE1;
+  --topbar:rgba(242,238,229,.86);
+  --bgart:#F2EEE5;
+  --bg-base:#F2EEE5;
+  --bg-grid-minor:rgba(23,27,36,.045);
+  --bg-grid-major:rgba(23,27,36,.078);
+  --bg-line:rgba(23,27,36,.13);
+  --bg-glow-1:rgba(79,99,224,.12);
+  --bg-glow-2:rgba(47,143,111,.10);
+  --bg-glow-3:rgba(226,164,85,.17);
+  --bg-vignette:rgba(120,108,88,.16);
   --heroH:#171B24; --hl1:#B2732A; --hl2:#3F55C7;
   --kicker-c:#935B1C; --statnum:#935B1C;
   --eyebrow-c:#7A4E15; --eyebrow-b:rgba(179,116,40,.30); --eyebrow-bg:rgba(226,164,85,.18); --eyebrow-dot:#B2732A;
@@ -59,28 +75,13 @@ html[data-theme="light"] :focus-visible{outline-color:var(--brand)}
 html{scroll-behavior:smooth}
 body{
   margin:0;min-height:100vh;color:var(--pt);font-family:var(--sans);font-size:16px;line-height:1.5;
-  -webkit-font-smoothing:antialiased;overflow-x:hidden;background:var(--bgart);
+  -webkit-font-smoothing:antialiased;overflow-x:hidden;background:var(--bg-base);
   transition:background .35s ease, color .25s ease;
 }
 body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.055;mix-blend-mode:overlay;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.85'/%3E%3C/svg%3E");
   background-size:180px 180px}
 html[data-theme="light"] body::before{opacity:.035;mix-blend-mode:multiply}
-/* aurora glow behind everything */
-.aurora{position:fixed;inset:0;z-index:0;pointer-events:none;
-  background:
-    radial-gradient(1100px 640px at 82% -12%, rgba(79,99,224,.34), transparent 62%),
-    radial-gradient(900px 620px at -6% 26%, rgba(47,143,111,.14), transparent 62%),
-    radial-gradient(760px 540px at 55% 112%, rgba(226,164,85,.08), transparent 62%);
-  animation:auroraBreathe 18s ease-in-out infinite alternate;
-}
-@keyframes auroraBreathe{from{opacity:.85;transform:scale(1)}to{opacity:1;transform:scale(1.035)}}
-html[data-theme="light"] .aurora{
-  background:
-    radial-gradient(900px 520px at 88% -8%, rgba(79,99,224,.12), transparent 62%),
-    radial-gradient(700px 460px at -8% 22%, rgba(63,138,120,.10), transparent 60%),
-    radial-gradient(700px 480px at 60% 110%, rgba(226,164,85,.14), transparent 60%);
-}
 button{font-family:inherit}
 h1,h2,h3{font-family:var(--display);font-weight:700;letter-spacing:-.02em;line-height:1.06;margin:0}
 button{font-family:inherit}
@@ -1522,17 +1523,6 @@ html[data-theme="dark"] .mission .mission-disclaimer{color:#F2C0B0}
 @keyframes checkyBob{0%,100%{transform:translateY(0) rotate(-1.2deg)}50%{transform:translateY(-4px) rotate(1.4deg)}}
 @media (prefers-reduced-motion:reduce){.mascot-bob{animation:none}}
 
-/* more colorful aurora */
-.aurora{background:
-  radial-gradient(1100px 640px at 82% -12%, rgba(79,99,224,.40), transparent 62%),
-  radial-gradient(880px 600px at -6% 26%, rgba(63,138,120,.20), transparent 62%),
-  radial-gradient(820px 560px at 55% 112%, rgba(226,164,85,.15), transparent 62%),
-  radial-gradient(560px 380px at 26% 8%, rgba(176,86,122,.11), transparent 65%)}
-html[data-theme="light"] .aurora{background:
-  radial-gradient(900px 520px at 88% -8%, rgba(79,99,224,.17), transparent 62%),
-  radial-gradient(700px 460px at -8% 22%, rgba(63,138,120,.15), transparent 60%),
-  radial-gradient(700px 480px at 60% 110%, rgba(226,164,85,.20), transparent 60%),
-  radial-gradient(520px 360px at 22% 4%, rgba(176,86,122,.10), transparent 65%)}
 
 /* brand logo = mini Checky */
 .brand .logo#brand-logo{background:none!important;box-shadow:none!important;width:40px;height:40px;padding:0;overflow:visible}
@@ -2423,3 +2413,54 @@ html[data-theme="dark"] .nextbar .nb-tx b{color:#EEF0F5}
 }
 html[data-theme="dark"] .retry-card{background:linear-gradient(135deg,rgba(79,99,224,.18),var(--paper) 70%);border-color:rgba(122,140,240,.4)}
 html[data-theme="dark"] .ack-row{background:rgba(79,99,224,.16);border-color:rgba(122,140,240,.35)}
+
+/* =====================================================================
+   LIVING BACKGROUND — The Cross-Check Field
+   ===================================================================== */
+.bg-scene{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;isolation:isolate}
+.bg-scene::before{content:"";position:absolute;inset:-12%;z-index:0;
+  background:
+    radial-gradient(1050px 660px at 80% -10%, var(--bg-glow-1), transparent 62%),
+    radial-gradient(880px 620px at -8% 28%, var(--bg-glow-2), transparent 62%),
+    radial-gradient(840px 580px at 56% 112%, var(--bg-glow-3), transparent 64%);
+  animation:bgBreathe 26s ease-in-out infinite alternate;
+}
+@keyframes bgBreathe{from{opacity:.82;transform:scale(1)}to{opacity:1;transform:scale(1.045) translateY(-4px)}}
+.bg-scene::after{content:"";position:absolute;inset:0;z-index:5;
+  background:radial-gradient(130% 96% at 50% 18%, transparent 46%, var(--bg-vignette) 100%);}
+.bg-grid{position:absolute;inset:0;z-index:1;
+  background-image:
+    linear-gradient(var(--bg-grid-major) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bg-grid-major) 1px, transparent 1px),
+    linear-gradient(var(--bg-grid-minor) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bg-grid-minor) 1px, transparent 1px);
+  background-size:140px 140px, 140px 140px, 28px 28px, 28px 28px;
+  background-position:center top;
+  -webkit-mask-image:radial-gradient(125% 105% at 50% 30%, rgba(0,0,0,.28) 0%, rgba(0,0,0,.72) 50%, #000 100%);
+  mask-image:radial-gradient(125% 105% at 50% 30%, rgba(0,0,0,.28) 0%, rgba(0,0,0,.72) 50%, #000 100%);
+}
+.bg-canvas{position:absolute;inset:0;z-index:3;display:block;width:100%;height:100%;opacity:1;transition:opacity .55s ease}
+body[data-screen="onboarding"] .bg-canvas{opacity:.86}
+body[data-screen="mission"] .bg-canvas,
+body[data-screen="debrief"] .bg-canvas,
+body[data-screen="dashboard"] .bg-canvas,
+body[data-screen="choose"] .bg-canvas,
+body[data-screen="report"] .bg-canvas,
+body[data-screen="level"] .bg-canvas{opacity:.74}
+.bg-frame{position:absolute;inset:14px;z-index:4;border:1px solid var(--bg-line);pointer-events:none;opacity:.75}
+.bg-corner{position:absolute;width:18px;height:18px;color:var(--bg-line)}
+.bg-corner::before,.bg-corner::after{content:"";position:absolute;background:currentColor}
+.bg-corner::before{left:0;right:0;top:50%;height:1px;margin-top:-.5px}
+.bg-corner::after{top:0;bottom:0;left:50%;width:1px;margin-left:-.5px}
+.bg-corner.tl{left:0;top:0;transform:translate(-50%,-50%)}
+.bg-corner.tr{left:100%;top:0;transform:translate(-50%,-50%)}
+.bg-corner.bl{left:0;top:100%;transform:translate(-50%,-50%)}
+.bg-corner.br{left:100%;top:100%;transform:translate(-50%,-50%)}
+.bg-ruler{position:absolute;top:14%;bottom:14%;width:7px;opacity:.6;
+  background:repeating-linear-gradient(to bottom, var(--bg-line) 0 1px, transparent 1px 14px);
+  -webkit-mask-image:linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
+  mask-image:linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
+}
+.bg-ruler.l{left:5px}.bg-ruler.r{right:5px}
+@media(max-width:640px){.bg-frame{inset:8px}.bg-ruler{display:none}.bg-corner{width:14px;height:14px}}
+@media (prefers-reduced-motion:reduce){.bg-scene::before{animation:none}}

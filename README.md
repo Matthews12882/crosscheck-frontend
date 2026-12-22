@@ -69,11 +69,12 @@ One mascot: **Checky**, the CrossCheck lightbulb mascot (implemented per the `ma
 ```text
 frontend/
 ├── index.html                  # app shell, SVG icon sprite, round script tags
-├── css/styles.css              # all styling (palette, light/dark, responsive, mascot slots)
+├── css/styles.css              # all styling (palette, light/dark, responsive, mascot slots, background scene)
 ├── js/
 │   ├── config.js               # tracks, levels, flag reasons + icons, 12 Playbook cards
 │   ├── mascot.js               # Checky lightbulb SVG (full + compact mark)
-│   └── app.js                  # flow, scoring, localStorage, views, tour, confetti
+│   ├── app.js                  # flow, scoring, localStorage, views, tour, confetti
+│   └── background.js           # canvas living background: grid, draft-card clusters, gray network, pulses/motes
 ├── rounds/
 │   ├── government/             # late-night-bus-memo.js · library-hours-brief.js · public-comment-summary.js · snow-removal-budget.js
 │   ├── student/                # four-day-week-brief.js · phone-ban-debate.js · teen-sleep-summary.js · bake-sale-forecast.js

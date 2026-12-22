@@ -1279,6 +1279,7 @@ function render(){
   $('app').innerHTML = '<div class="screen' + (animate ? ' anim' : '') + '">' + html + '</div>';
   $('modal-root').innerHTML = state.overlay ? viewOverlay() : '';
   applyTheme();
+  document.body.dataset.screen = state.screen || '';
   var badge = $('pb-badge');
   if(badge) badge.textContent = Object.keys(state.playbook).filter(function(k){ return CARDS.some(function(c){ return c.id === k; }); }).length;
   var lbtn = $('level-btn');

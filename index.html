@@ -62,6 +62,15 @@
     <symbol id="i-tools" viewBox="0 0 24 24"><path d="M4 7h8M16 7h4M4 17h4M12 17h8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="14" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
   </defs>
 </svg>
+<div class="bg-scene" aria-hidden="true">
+  <div class="bg-grid"></div>
+  <canvas id="bg-canvas" class="bg-canvas"></canvas>
+  <div class="bg-frame">
+    <span class="bg-corner tl"></span><span class="bg-corner tr"></span><span class="bg-corner bl"></span><span class="bg-corner br"></span>
+    <span class="bg-ruler l"></span><span class="bg-ruler r"></span>
+  </div>
+</div>
+
 <header class="topbar">
   <div class="container tbar">
     <button class="brand" onclick="go('landing')" title="Back to title screen">
@@ -79,7 +88,7 @@
       <div class="devwrap">
         <div class="devstack">
           <button class="tlink devbtn" id="dev-btn" onclick="toggleDevMenu(event)" aria-haspopup="true" aria-expanded="false" title="Dev options"><svg class="ic" aria-hidden="true"><use href="#i-gear"></use></svg> Dev</button>
-          <span class="verkey" id="version-key" title="Feedback version">v1.00</span>
+          <span class="verkey" id="version-key" title="Feedback version">v1.01</span>
         </div>
         <div class="devmenu" id="dev-menu" hidden onclick="event.stopPropagation()">
           <div class="devhead"><span>Dev options</span><span class="devclient" id="dev-client">Desktop</span></div>
@@ -124,5 +133,6 @@
 <script src="rounds/everyday/washing-machine-math.js"></script>
 <script src="rounds/everyday/move-out-checklist.js"></script>
 <script src="js/app.js"></script>
+<script src="js/background.js"></script>
 </body>
 </html>
