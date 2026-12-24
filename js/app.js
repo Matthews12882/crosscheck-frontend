@@ -774,7 +774,7 @@ function viewLanding(){
   '<section class="hero hero-center">' +
     '<div class="hero-copy stagger">' +
       '<div class="hero-eyebrow"><span class="dot"></span> SI supervision game</div>' +
-      '<h1>Would you <span class="hl">catch</span> your SI assistant’s <span class="hl2">mistake</span>?</h1>' +
+      '<h1>Can you <span class="hl">catch</span> your SI assistant’s <span class="hl2">mistake</span>?</h1>' +
       '<p class="hero-sub">Super Intelligence (SI) — formerly known as AI — is built into chatbots, search, writing tools, tutors, and many other everyday technologies. It sounds confident even when it’s wrong. Read the situation and draft, flag a claim that looks off, and decide what ships.</p>' +
       '<div class="hero-cta">' +
         '<button class="btn primary xl hero-start" onclick="startFlow()">' + cta + '</button>' +

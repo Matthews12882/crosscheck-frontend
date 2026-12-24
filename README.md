@@ -28,7 +28,7 @@ python3 -m http.server 8765
 
 ## What the MVP does (current simplified flow)
 
-1. **Landing** — hook question *"Would you catch your SI assistant's mistake?"* beside the animated draft card, a plain definition of SI (*Super Intelligence, formerly AI*), and a large **Start** button.
+1. **Landing** — hook question *"Can you catch your SI assistant's mistake?"* beside the animated draft card, a plain definition of SI (*Super Intelligence, formerly AI*), and a large **Start** button.
 2. **Level select** — *"How much do you know about SI?"*: **Beginner / Intermediate / Expert**. Levels change **how much help you get**, not the rounds (all 12 rounds stay the same):
    - **Beginner** — Tip shown + a gentle nudge that names the claim (`Flag claim N` button) if you miss; correcting after the nudge earns +100 XP (vs +150 first try).
    - **Intermediate** — Tip shown + one short generic nudge ("one claim still looks off"); correcting after it earns +100 XP.
