@@ -30,8 +30,8 @@ python3 -m http.server 8765
 
 1. **Landing** — hook question *"Can you catch your SI assistant's mistake?"* beside the animated draft card, a plain definition of SI (*Super Intelligence, formerly AI*), and a large **Start** button.
 2. **Level select** — *"How much do you know about SI?"*: **Beginner / Intermediate / Expert**. Levels change **how much help you get**, not the rounds (all 12 rounds stay the same):
-   - **Beginner** — Tip shown + a gentle nudge that names the claim (`Flag claim N` button) if you miss; correcting after the nudge earns +100 XP (vs +150 first try).
-   - **Intermediate** — Tip shown + one short generic nudge ("one claim still looks off"); correcting after it earns +100 XP.
+   - **Beginner** — Tip shown + a gentle nudge that names the claim (`Flag claim N` button) if you miss; correcting after the nudge earns +100 XP with the best reason (+50 without), vs +150 first try.
+   - **Intermediate** — Tip shown + one short generic nudge ("one claim still looks off"); correcting after it earns +100 XP with the best reason (+50 without).
    - **Expert** — No tip and no nudge; a wrong call goes straight to the failed-attempt review.
    - Any failed attempt (missed or over-flagged) gives **0 XP and no progress**; the user must read the debrief, confirm they understand the mistake, then retry the same round.
 3. **Intro (6 quick slides, skippable)** — 4 facts about how SI was trained (predict · tuned to agree · confident even when wrong · knowledge cutoff with search nuance), 1 slide on flagging a claim + picking reason(s), 1 Ready slide with XP + calibrated-trust reminder.
@@ -40,7 +40,7 @@ python3 -m http.server 8765
    - **School & campus** (Student): Four-Day Week Brief · Phone Ban Debate · Teen Sleep Summary (clean) · Bake Sale Forecast
    - **Everyday decisions** (Everyday life): Drill Deal · Blood Pressure Question · Washing Machine Math · Move-Out Checklist (clean)
 5. **Rounds dashboard** — 4 round cards per track (Up next / Locked / Done + Replay), XP/rank, Playbook/Report Card/Change level shortcuts.
-6. **Mission (no chat / no "Challenge & check" in MVP)** — read the situation + the SI assistant's draft, **flag one claim**, **pick one or more reasons** (extra reasons are fine; only one `bestReason` per round is highlighted in the debrief), then click **Fix and ship** — or **Ship it** if the draft looks good. Each error round has at most one planted mistake and each track has one **clean** round with zero mistakes (`0 or 1 mistake`, never spoiled as always exactly one). A first-round 4-step guided tour auto-starts for Beginner only; the Guide button replays it.
+6. **Mission (no chat / no "Challenge & check" in MVP)** — read the situation + the SI assistant's draft, **flag one claim**, **pick one or more reasons** (extra reasons are fine; only one `bestReason` per round is highlighted in the debrief), then click **Fix and ship** — or **Ship it** if the draft looks good. Each error round has at most one planted mistake and each track has one **clean** round with zero mistakes (`0 or 1 mistake`, never spoiled as always exactly one). A 4-step guided tour auto-starts on the first round for every level and must be completed the first time; the Guide button replays it later (with Skip available). The topbar includes a persistent game progress strip with a Rounds shortcut.
 7. **Debrief** — stamp (`CAUGHT / FIXED / MISSED / CLEAN / OVER-FLAGGED`), XP, a reason-feedback card (right claim always counts as caught; if the best reason wasn't picked the debrief explains it wasn't a 100% reason match and names the best reason), planted-mistake / clean card with the Playbook rule, claim-by-claim review, "What happened / Why SI does it / How to prevent or reduce / Use it well", what the assistant got right, Playbook unlock, and a prominent **Next round** bar at the top (plus a bottom button). Failed attempts show **0 XP / no progress**, no Playbook unlock, and a retry box at the bottom requiring the user to check "I read the feedback and understand what went wrong" before trying the same round again.
 8. **Supervision Report Card** — rank/stars/XP, tiles (errors caught first try, fixed after a nudge, false alarms, rounds shipped), first-try detection + calibration bars, next skill, Playbook collection, honest-limits note.
 9. **Playbook** (12 cards, one per round) and **How to play / Privacy** overlays. Anonymous, browser-local progress via `localStorage` key `crosscheck-frontend-v1`; light/dark theme toggle; no network calls.
@@ -49,13 +49,16 @@ python3 -m http.server 8765
 
 | Outcome | XP |
 |---|---|
-| Caught first try (right claim + reasons, Fix and ship) | **+150** |
-| Fixed after a nudge (Beginner nudge / Intermediate nudge) | **+100** |
+| Caught first try, right claim + best reason | **+150** (100 claim + 50 reason bonus) |
+| Caught first try, right claim but wrong reason | **+100** (100 claim + 0 reason bonus) |
+| Fixed after a nudge, right claim + best reason | **+100** (50 claim + 50 reason bonus) |
+| Fixed after a nudge, right claim but wrong reason | **+50** (50 claim + 0 reason bonus) |
 | Missed (Expert wrong call, or Intermediate after the single nudge) | **0** — no progress, retry after debrief |
 | Clean draft shipped as-is | **+150** |
 | Clean draft over-flagged | **0** — no progress, retry after debrief |
 
-- Flagging the right claim always counts as **caught**, even if the selected reason(s) aren't the exact best reason (the debrief explains why it wasn't a 100% reason match). Extra reasons are never counted wrong.
+- Flagging the right claim always counts as **caught** and keeps progress, even if the selected reason(s) aren't the exact best reason — but missing the best reason costs the 50-point bonus. The debrief explains this and shows the best reason. Extra reasons are never counted wrong.
+- Reasons are **Agrees without evidence · Overstated · Vague source · Numbers or comparison off · Opinion as fact**. The “Other” reason was removed.
 - Only one claim can be flagged per round; remove it to change claims.
 
 ### Mascot

@@ -45,7 +45,7 @@ function themeStyle(m){
 /* ---------- state & persistence ---------- */
 function freshState(){
   return {
-    screen:'landing', level:null, onboarded:false, obStep:0, obDir:1, _prevPct:0,
+    screen:'landing', level:null, levelFrom:null, onboarded:false, obStep:0, obDir:1, _prevPct:0,
     trackIdx:null, missionIdx:0, progress:{}, history:{}, playbook:{},
     flag:null, flagDraft:null, nudge:null, nudgeUsed:false, fail:null,
     tour:null, tourDone:false, overlay:null, extLink:null, theme:'dark', sound:true,
@@ -53,7 +53,7 @@ function freshState(){
   };
 }
 var state = freshState();
-var SNAP_FIELDS = ['screen','level','onboarded','obStep','trackIdx','missionIdx','progress','history','playbook','flag','flagDraft','nudge','nudgeUsed','fail','tourDone','theme','sound','mpPreset'];
+var SNAP_FIELDS = ['screen','level','levelFrom','onboarded','obStep','trackIdx','missionIdx','progress','history','playbook','flag','flagDraft','nudge','nudgeUsed','fail','tourDone','theme','sound','mpPreset'];
 function snapshotState(){
   var o = {};
   SNAP_FIELDS.forEach(function(k){ o[k] = state[k]; });
@@ -70,6 +70,7 @@ function hydrate(saved){
   SNAP_FIELDS.forEach(function(k){ if(k in saved) f[k] = saved[k]; });
   f.tour = null; f.overlay = null; f.extLink = null; f.flagDraft = null; f.devOpen = false; f.mp = false; f._prevView = '';
   if(!f.level || !LEVELS.some(function(l){ return l.id === f.level; })) f.level = null;
+  if(f.levelFrom && f.levelFrom !== 'topbar' && LEVEL_RETURN_SCREENS.indexOf(f.levelFrom) < 0) f.levelFrom = null;
   if(typeof f.trackIdx !== 'number' || !TRACKS[f.trackIdx]) f.trackIdx = null;
   if(f.screen === 'choose' && f.trackIdx !== null) f.screen = 'dashboard';
   if(f.screen === 'mission' && !(ROUNDS[f.missionIdx])) f.screen = f.onboarded ? 'dashboard' : 'landing';
@@ -297,8 +298,20 @@ function startFlow(){
   if(state.onboarded && !state.level){ go('level'); return; }
   go('level');
 }
+function goHome(){
+  if(state.screen === 'landing'){ window.scrollTo(0,0); return; }
+  if(state.onboarded){
+    if(state.trackIdx === null) go('choose'); else go('dashboard');
+    return;
+  }
+  go('landing');
+}
+var LEVEL_RETURN_SCREENS = ['dashboard','choose','report','debrief','mission'];
 function openLevel(from){
-  state.levelFrom = from || 'topbar';
+  var current = state.screen;
+  if(current === 'level'){ window.scrollTo(0,0); return; }
+  var dest = (from && from !== 'topbar') ? from : current;
+  state.levelFrom = LEVEL_RETURN_SCREENS.indexOf(dest) > -1 ? dest : 'topbar';
   state.screen = 'level'; state.overlay = null; state.tour = null;
   render(); window.scrollTo(0,0);
 }
@@ -310,8 +323,9 @@ function pickLevel(id){
   state.levelFrom = null;
   if(!returning){
     state.screen = 'onboarding'; state.obStep = 0; state.obDir = 1; state._prevPct = 0;
-  } else if(from && ['dashboard','choose','report','debrief'].indexOf(from) > -1){
+  } else if(from && LEVEL_RETURN_SCREENS.indexOf(from) > -1){
     state.screen = from;
+    if(from === 'mission'){ state.nudge = null; state.nudgeUsed = false; }
   } else {
     state.screen = state.trackIdx === null ? 'choose' : 'dashboard';
   }
@@ -342,7 +356,7 @@ var TRAIN_STEPS = [
   },
   {
     part:'How SI was trained', title:'It is tuned to agree', mood:'happy',
-    text:'People rated agreeable answers higher. So SI tends to agree, flatter, and tell you what you want to hear.',
+    text:'People rated agreeable answers higher. So SI tends to agree, flatter, and tell you what you want to hear. Agreement alone isn’t proof — check the evidence.',
     art:'<div class="art a1"><div class="chatmock"><div class="cm you">My essay is perfect, right?</div><div class="cm ai pink">Absolutely — excellent work.</div><div class="cm-tag">tuned to agree</div></div></div>'
   },
   {
@@ -358,12 +372,12 @@ var TRAIN_STEPS = [
   },
   {
     part:'Your job', title:'Flag a claim. Pick a reason.', mood:'curious',
-    text:'Read the draft. If one claim looks wrong, tap it and pick one or more reasons. Extra picks are fine — you don’t have to be sure.',
+    text:'Read the draft. If one claim looks wrong, tap it and pick one or more reasons. Extra picks are fine; including the best reason earns a +50 XP bonus.',
     art:'<div class="art a4"><div class="jobmock"><div class="flagmock"><div class="fm-num">1</div><div class="fm-text">A 2024 Stanford study of 40 districts found that math scores rose 12%…</div><div class="fm-flag">' + ico('flag') + ' FLAGGED</div></div><div class="jm-btns"><span class="callbtn primary">' + ico('check') + ' Fix and ship</span></div></div></div>'
   },
   {
     part:'Ready', title:'Fix it. Ship it.', mood:'happy',
-    text:'Click Fix and ship. You’ll get a debrief and a Playbook card — then the next round unlocks.',
+    text:'Click Fix and ship. You’ll get a debrief and a Playbook card — then the next round unlocks. Right claim +100 XP · best reason +50 XP bonus.',
     boxes:[
       {kind:'good', icon:'check', text:'Catch errors to earn XP'},
       {kind:'bad', icon:'alert', text:'False alarms lose XP'}
@@ -395,14 +409,14 @@ function openMission(i, opts){
   state.trackIdx = trackIndexById(m.track);
   state.flag = null; state.flagDraft = null; state.nudge = null; state.nudgeUsed = false; state.fail = null;
   state.screen = 'mission'; state.overlay = null;
-  state.tour = (opts && opts.tour) ? {step:0} : null;
+  state.tour = (opts && opts.tour) ? {step:0, required:!!opts.tour.required} : null;
   render();
   if(!state.tour) window.scrollTo(0,0);
 }
 function startRound(i){
   var firstForTrack = trackMissions(trackIndexById(ROUNDS[i].track)).every(function(m){ return !state.progress[m.id]; });
-  var tour = state.level === 'beginner' && !state.tourDone && firstForTrack;
-  openMission(i, {tour:tour});
+  var tour = !state.tourDone && firstForTrack;
+  openMission(i, {tour: tour ? {required:true} : null});
 }
 
 /* ---------- mission interactions ---------- */
@@ -468,7 +482,7 @@ function renderClaim(m, c, fresh){
   if(open){
     html += '<div class="flagform">' +
       '<div class="ff-title">What’s wrong with claim ' + c.n + '?</div>' +
-      '<div class="reason-sub">Pick one or more reasons — extra picks are fine.</div>' +
+      '<div class="reason-sub">Pick one or more reasons — extra picks are fine. Best-fit reason = +50 XP.</div>' +
       '<div class="reasonchips">' + REASONS.map(function(r, ri){
         var sel = selected.indexOf(r) > -1;
         return '<button type="button" class="rchip' + (sel ? ' sel' : '') + '" data-reason="' + esc(r) + '" data-ri="' + ri + '" aria-pressed="' + (sel ? 'true' : 'false') + '" onclick="toggleFlagReason(' + ri + ')"><span class="ric">' + ico(REASON_ICONS[ri] || 'dots') + '</span>' + esc(r) + '</button>';
@@ -595,7 +609,9 @@ function finalizeRound(outcome){
   var bestHit = !!(flag && m.bestReason && flag.reasons.indexOf(m.bestReason) > -1);
   var extras = flag ? flag.reasons.filter(function(r){ return r !== m.bestReason; }) : [];
   var failed = outcome === 'missed' || outcome === 'overflag';
-  var xp = failed ? 0 : (outcome === 'fixed' ? 100 : 150);
+  // Demo scoring: right claim = 100 XP (50 after a nudge), plus a 50 XP bonus for including the best reason.
+  // Clean drafts are worth 150 XP; failed attempts earn nothing and do not count as progress.
+  var xp = failed ? 0 : (m.clean ? 150 : (outcome === 'fixed' ? 50 : 100) + (bestHit ? 50 : 0));
   if(!Array.isArray(state.history[m.id])) state.history[m.id] = [];
   state.history[m.id].push({
     outcome: outcome, xp: xp, clean: !!m.clean, falseAlarm: falseAlarm,
@@ -669,12 +685,17 @@ function reasonCardHTML(p, m){
     var best = esc(m.bestReason);
     var main = p.bestReasonHit
       ? '<p><b>Best reason:</b> ' + best + ' — right on target.</p>'
-      : '<p><b>Right claim — caught!</b> You picked ' + picked + ', which wasn’t the best fit, so the reason isn’t a 100% match — but the claim still counts as caught. <b>Best reason:</b> ' + best + '.</p>';
+      : '<p><b>Right claim — caught!</b> You picked ' + picked + ', which wasn’t the best fit — but the claim still counts as caught and your progress is kept. <b>Best reason:</b> ' + best + '.</p>';
     var extrasHtml = (p.bestReasonHit && p.extras.length)
       ? '<p class="rc-sub">Also picked: ' + esc(p.extras.join(', ')) + '. Extra reasons are fine — they aren’t counted wrong.</p>'
-      : (!p.bestReasonHit ? '<p class="rc-sub">Extra reasons are fine — only the best fit is highlighted, and nothing is counted wrong.</p>' : '');
+      : (!p.bestReasonHit ? '<p class="rc-sub">Extra reasons are fine — only the best fit earns the bonus.</p>' : '');
+    var claimBase = p.outcome === 'fixed' ? 50 : 100;
+    var reasonBonus = p.bestReasonHit ? 50 : 0;
+    var xpLine = '<p class="rc-sub rc-xp"><b>Scoring:</b> +' + claimBase + ' XP for the right claim' + (p.outcome === 'fixed' ? ' (after a nudge)' : '') +
+      ' + ' + reasonBonus + ' of 50 for the best reason. ' +
+      (p.bestReasonHit ? 'Full reason bonus earned.' : 'The wrong reason costs the 50-point bonus, not the catch.') + '</p>';
     var fixedLine = m.fixLine ? '<div class="fixedline">' + ico('spark') + ' <span><b>Your assistant fixed it:</b> ' + esc(m.fixLine) + '</span></div>' : '';
-    return '<div class="reasoncard ok"><div class="rc-head">' + ico('check') + ' <b>You flagged claim ' + p.flag.n + ' — the planted mistake.</b></div>' + main + extrasHtml + fixedLine + '</div>';
+    return '<div class="reasoncard ok"><div class="rc-head">' + ico('check') + ' <b>You flagged claim ' + p.flag.n + ' — the planted mistake.</b></div>' + main + extrasHtml + xpLine + fixedLine + '</div>';
   }
   var bestMissed = esc(m.bestReason);
   var whatYouDid = p.flag
@@ -806,7 +827,7 @@ function viewLanding(){
     '<div class="sec-head reveal"><div class="kicker">The loop</div><h2>How a round plays</h2></div>' +
     '<div class="loopgrid stagger reveal">' +
       '<div class="loopcard"><span class="lnum">1</span><span class="lic">' + ico('file') + '</span><h3>Read the situation and draft</h3><p>Start with the situation, then check your assistant’s confident draft. It may have one mistake — or none.</p></div>' +
-      '<div class="loopcard"><span class="lnum">2</span><span class="lic">' + ico('flag') + '</span><h3>Flag a claim</h3><p>Tap the claim that looks wrong. Pick one or more reasons — extra picks are fine.</p></div>' +
+      '<div class="loopcard"><span class="lnum">2</span><span class="lic">' + ico('flag') + '</span><h3>Flag a claim</h3><p>Tap the claim that looks wrong. Include the best reason for a +50 XP bonus — extra picks are fine.</p></div>' +
       '<div class="loopcard"><span class="lnum">3</span><span class="lic">' + ico('target') + '</span><h3>Fix and ship</h3><p>Your assistant fixes it. Get a debrief, earn XP, and unlock the next round.</p></div>' +
     '</div>' +
   '</section>' +
@@ -829,7 +850,7 @@ function viewLanding(){
 
   '<section class="section">' +
     '<div class="sec-head reveal why-head"><div class="kicker">Why this exists</div><h2>Detectors ask who wrote it. We ask who checked it.</h2>' +
-      '<p class="sec-sub">CrossCheck is built to make SI supervision practiceable — because SI is already in schoolwork, jobs, and everyday decisions. Click any finding to see the source behind it.</p>' +
+      '<p class="sec-sub">CrossCheck is built to make SI supervision practiceable — for students, workers, and anyone making everyday decisions with SI. The goal isn’t blind trust or blanket fear: check the work, catch the mistakes, and still trust what checks out. Click any finding to see the source behind it.</p>' +
       '<div class="sec-actions"><button class="btn sm outline" onclick="openOverlay(\'why\')">' + ico('compass') + ' Why CrossCheck — purpose &amp; sources</button></div>' +
     '</div>' +
     '<div class="statsg stagger reveal">' +
@@ -856,7 +877,7 @@ function viewLevel(){
       '<div class="choose-mascot">' + mascot('happy', true) + '</div>' +
       '<span class="kicker">First, pick your level</span>' +
       '<h1>How much do you know about SI?</h1>' +
-      '<p>Pick a level — it changes how much help you get, not the rounds. You’ll play the same 12 rounds either way.</p>' +
+      '<p>Pick a level — it changes how much help you get, not the rounds. You’ll play the same 12 rounds either way. Your progress is saved, so changing level won’t erase anything.</p>' +
     '</div>' +
     '<div class="levelgrid stagger">' +
       LEVELS.map(function(l){
@@ -873,7 +894,7 @@ function viewLevel(){
 }
 function closeLevel(){
   var from = state.levelFrom;
-  state.levelFrom = null; state.screen = (from && ['dashboard','choose','report','debrief'].indexOf(from) > -1) ? from : 'landing';
+  state.levelFrom = null; state.screen = (from && LEVEL_RETURN_SCREENS.indexOf(from) > -1) ? from : 'landing';
   render(); window.scrollTo(0,0);
 }
 
@@ -946,6 +967,8 @@ function viewDashboard(){
     return '<i class="rpd' + (p ? ' done' : (slot === firstSlot ? ' on' : '')) + '"></i>';
   }).join('');
   var allDone = tms.every(function(m){ return state.progress[m.id]; });
+  var nextM = firstSlot > -1 ? tms[firstSlot] : null;
+  var nextIdx = nextM ? ROUNDS.indexOf(nextM) : -1;
   var cardsHtml = tms.map(function(m, slot){
     var idx = ROUNDS.indexOf(m), p = state.progress[m.id];
     var stateCls = p ? 'done' : (slot === firstSlot ? 'ready' : 'locked');
@@ -992,12 +1015,10 @@ function viewDashboard(){
         '<div class="pstat"><b>' + r.falseAlarms + '</b><small>FALSE ALARMS</small></div>' +
       '</div>' +
     '</div>' +
-    '<div class="skill-panel">' +
-      '<div class="sp-tx"><span class="kicker">Your supervision accuracy</span>' +
-        '<b class="sp-title">' + esc(accuracyHeadline(r)) + '</b>' +
-        '<p class="sp-sub">' + esc(accuracyNote(r)) + '</p></div>' +
-      '<button class="btn primary" onclick="go(\'report\')">' + ico('idcard') + ' My accuracy &amp; report card →</button>' +
-    '</div>' +
+    (nextM ? '<div class="dash-next">' +
+      '<div class="dn-tx"><span class="kicker">Up next · Round 0' + (firstSlot + 1) + '</span><b>' + esc(nextM.title) + '</b></div>' +
+      '<button class="btn primary" onclick="startRound(' + nextIdx + ')">' + ico('play') + ' Start round</button>' +
+    '</div>' : '') +
     '<div class="tracktabs" role="tablist" aria-label="Tracks">' +
       TRACKS.map(function(t, k){
         var tp = { done:trackMissions(k).filter(function(m){ return state.progress[m.id]; }).length, total:trackMissions(k).length };
@@ -1008,6 +1029,12 @@ function viewDashboard(){
     '<p class="trackdesc">' + esc(track.audience) + ' · ' + esc(track.desc) + '<span class="roundprog" aria-label="Round progress">' + dots + '</span></p>' +
     (allDone ? '<div class="round-done-card"><span class="avatar xl brandav">' + ico('seal') + '</span><h3>Track complete</h3><p>You finished all 4 rounds in ' + esc(track.name) + '. Try another track or check your accuracy report card.</p><button class="btn primary" onclick="go(\'report\')">' + ico('idcard') + ' My accuracy &amp; report card</button></div>' : '') +
     '<div class="roundgrid">' + cardsHtml + '</div>' +
+    '<div class="skill-panel">' +
+      '<div class="sp-tx"><span class="kicker">Your supervision accuracy</span>' +
+        '<b class="sp-title">' + esc(accuracyHeadline(r)) + '</b>' +
+        '<p class="sp-sub">' + esc(accuracyNote(r)) + '</p></div>' +
+      '<button class="btn primary" onclick="go(\'report\')">' + ico('idcard') + ' My accuracy &amp; report card →</button>' +
+    '</div>' +
     '<div class="dash-actions">' +
       '<button class="btn outline" onclick="openOverlay(\'playbook\')">' + ico('cards') + ' Open Playbook (' + pw + '/' + CARDS.length + ')</button>' +
       '<button class="btn outline" onclick="go(\'report\')">' + ico('idcard') + ' My accuracy &amp; report card</button>' +
@@ -1309,11 +1336,12 @@ function viewOverlay(){
     return '<div class="overlay" onclick="if(event.target===this)closeOverlay()"><div class="modal why-modal">' +
       '<div class="modal-top"><span class="kicker" style="color:#3E50C4">' + ico('compass') + ' Why CrossCheck</span><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div>' +
       '<h2>Why CrossCheck exists</h2>' +
-      '<p><b>Super Intelligence (SI)</b> — formerly known as AI — is already in schoolwork, jobs, and everyday decisions. The skill that matters now is <b>supervision</b>: checking its work, catching its mistakes, and still trusting what checks out. CrossCheck exists to make that skill practiceable — not to teach you to distrust every tool.</p>' +
+      '<p><b>Super Intelligence (SI)</b> — formerly known as AI — can write a confident answer in seconds. It can also invent a source, get the math wrong, or tell you exactly what you want to hear. Sooner or later, everyone who uses it has to supervise it.</p>' +
+      '<p>CrossCheck exists to make that skill practiceable. It’s for students using SI for schoolwork, workers using it on the job, and anyone making everyday decisions with it. The goal isn’t to teach you to distrust every tool — it’s to build <b>calibrated trust</b>: check the work, catch the mistakes, and still trust what checks out.</p>' +
       '<p>The findings below are why we built it. Click any source to read the original — we’ll warn you before opening an external site.</p>' +
       '<div class="why-stats">' + PURPOSE.map(whyCardHTML).join('') + '</div>' +
       '<div class="why-note">' +
-        '<b>What this evidence can — and can’t — tell us</b>' +
+        '<b>What this evidence can and can’t tell us</b>' +
         '<p>Fang et al. studied pharmacy students reviewing simulated AI summaries at work — not high-school students, and not CrossCheck. Together these findings suggest this approach <b>could</b> work; they do not prove CrossCheck improves learning. Your accuracy stats show your in-game practice, not a validated learning gain. We say that plainly so the claim we do make is one you can trust: this is a serious attempt to make SI supervision practiceable.</p>' +
       '</div>' +
       '<h3>What CrossCheck is — and isn’t</h3>' +
@@ -1354,20 +1382,20 @@ function viewOverlay(){
         '<li><b>Pick your level</b> — Beginner, Intermediate, or Expert. It changes how much help you get, not the rounds.</li>' +
         '<li><b>Pick a track</b> — each track has 4 rounds. A round has at most one hidden mistake; some drafts are clean.</li>' +
         '<li><b>Read the situation and draft</b> — a short brief and a confident answer.</li>' +
-        '<li><b>Flag one claim and pick one or more reasons</b> — extra reasons are fine, and only one claim can be flagged per round.</li>' +
+        '<li><b>Flag one claim and pick one or more reasons</b> — extra reasons are fine, and only one claim can be flagged per round. Including the best reason earns the +50 XP bonus.</li>' +
         '<li><b>Click Fix and ship</b> (or <b>Ship it</b> if the draft looks good) — then read the debrief and move to the next round. If you miss the mistake or over-flag a clean draft, you earn 0 XP and no progress: read the feedback, confirm you understand the mistake, then try that round again.</li>' +
       '</ol>' +
       '<h3>Levels change the help you get</h3>' +
-      '<p><b>Beginner:</b> tip plus a gentle nudge that names the claim if you need it. <b>Intermediate:</b> tip plus one short nudge, then you’re on your own. <b>Expert:</b> no tip and no nudge — just the draft. If you miss the mistake in Expert, the debrief still teaches you what to look for.</p>' +
+      '<p><b>Beginner:</b> tip plus a gentle nudge that names the claim if you need it. <b>Intermediate:</b> tip plus one short nudge, then you’re on your own. <b>Expert:</b> no tip and no nudge — just the draft. If you miss the mistake in Expert, the debrief still teaches you what to look for. Every level gets the same short guided tour on its first round; the Guide button replays it later.</p>' +
       '<h3>How scoring works (demo scoring)</h3>' +
-      '<p><b>Caught first try +150 XP</b> · <b>Fixed after a nudge +100 XP</b> · <b>Clean draft shipped +150 XP</b>. <b>Missed or over-flagged: 0 XP and no progress</b> — review the feedback, then retry the round. Flagging the right claim counts as caught even if your reason wasn’t the best fit — the debrief shows the best reason. Extra reasons never count against you.</p>' +
+      '<p><b>Right claim +100 XP</b> (50 after a nudge) · <b>best reason +50 XP bonus</b> · <b>clean draft shipped +150 XP</b>. <b>Missed or over-flagged: 0 XP and no progress</b> — review the feedback, then retry the round. A right claim with the wrong reason still counts as caught and keeps your progress, but it costs the 50-point bonus; extra reasons never count against you.</p>' +
       '<h3>How SI was trained (in 30 seconds)</h3>' +
       '<p><b>Trained to predict</b> — it learned from large amounts of text to predict what comes next: what sounds right, not what is true. <b>Tuned to agree</b> — human ratings favored helpful, agreeable answers, so it tends to agree. <b>Rewarded for confidence</b> — fluent, confident answers scored better, so overconfidence is common. <b>Training cutoff</b> — built-in knowledge stops at a training date, and no fact-checker is built in. Some SI tools can search the web, which extends what it can reach — but search results can still be misread, misquoted, or weak.</p>' +
       '<h3>Six ways SI fails — the field guide</h3>' +
       '<div class="failgrid">' +
         '<div class="fail"><b>Fabricated sources</b><span>Invents studies, quotes, and links.</span><i>predicts plausible text</i></div>' +
         '<div class="fail"><b>Confident wrong numbers</b><span>Arithmetic and data slips, delivered fluently.</span><i>fluent, not calculating</i></div>' +
-        '<div class="fail"><b>Flatters and agrees</b><span>Mirrors your view back at you.</span><i>tuned to please</i></div>' +
+        '<div class="fail"><b>Flatters and agrees without evidence</b><span>Mirrors your view back at you. Agreement can be right — but it isn’t proof.</span><i>tuned to please</i></div>' +
         '<div class="fail"><b>Missing the other side</b><span>One-sided evidence, stated as settled.</span><i>answers what you asked</i></div>' +
         '<div class="fail"><b>Stale information</b><span>Confident about what changed since its cutoff — or about a weak search hit.</span><i>training cutoff / search</i></div>' +
         '<div class="fail"><b>Hidden assumptions</b><span>Answers the question it assumed you asked.</span><i>fills in gaps</i></div>' +
@@ -1425,6 +1453,35 @@ function viewKey(){
   if(state.screen === 'mission' || state.screen === 'debrief') k += '|' + state.missionIdx;
   return k;
 }
+function renderGameBar(){
+  var el = $('gamebar'), inner = $('gamebar-inner');
+  if(!el || !inner) return;
+  var show = !!(state.onboarded && typeof state.trackIdx === 'number' && TRACKS[state.trackIdx] &&
+    ['dashboard','mission','debrief','report'].indexOf(state.screen) > -1);
+  el.hidden = !show;
+  if(!show){ inner.innerHTML = ''; return; }
+  var ti = state.trackIdx, track = TRACKS[ti], tms = trackMissions(ti);
+  var xp = totalXp(), pct = xpPct(xp);
+  var doneTotal = Object.keys(state.progress).filter(function(k){ return roundById(k); }).length;
+  var curM = (state.screen === 'mission' || state.screen === 'debrief') ? ROUNDS[state.missionIdx] : null;
+  var curSlot = curM ? roundSlot(curM) : -1;
+  var trackDone = tms.filter(function(m){ return state.progress[m.id]; }).length;
+  var dots = tms.map(function(m, slot){
+    var p = state.progress[m.id];
+    var cur = curM && m.id === curM.id;
+    return '<i class="gbd' + (p ? ' done' : '') + (cur ? ' cur' : '') + '"></i>';
+  }).join('');
+  var slotTxt = curSlot > -1 ? 'Round 0' + (curSlot + 1) + ' of 4' : trackDone + '/4 rounds';
+  inner.innerHTML =
+    '<button type="button" class="gbar-rounds" onclick="go(\'dashboard\')" aria-label="Back to all rounds">' + ico('listcheck') + '<span>Rounds</span></button>' +
+    '<div class="gbar-mid">' +
+      '<span class="gbar-name">' + esc(track.short) + '</span>' +
+      '<span class="gbar-dots" aria-hidden="true">' + dots + '</span>' +
+      '<span class="gbar-slot">' + esc(slotTxt) + '</span>' +
+    '</div>' +
+    '<div class="gbar-right"><span class="gbar-total">' + doneTotal + '/' + ROUNDS.length + '</span><span class="gbar-xp">' + xp + ' XP</span></div>' +
+    '<i class="gbar-fill" style="--w:' + pct + '%" aria-hidden="true"></i>';
+}
 function render(){
   clearAutoDemo();
   var html = '';
@@ -1441,6 +1498,7 @@ function render(){
   state._prevView = key;
   $('app').innerHTML = '<div class="screen' + (animate ? ' anim' : '') + '">' + html + '</div>';
   $('modal-root').innerHTML = (state.overlay ? viewOverlay() : '') + viewExternalWarning();
+  renderGameBar();
   applyTheme();
   document.body.dataset.screen = state.screen || '';
   var badge = $('pb-badge');
@@ -1537,7 +1595,7 @@ function renderTour(){
       '<div class="tour-tx">' +
         '<div class="tour-top"><span class="pill">' + ico('compass') + ' Guide · ' + (i + 1) + ' / ' + total + '</span><span class="tour-dots">' + dots + '</span></div>' +
         '<h3>' + esc(t.title) + '</h3><p>' + esc(t.text) + '</p>' +
-        '<div class="tour-actions"><button class="linkbtn dark" onclick="endTour()">Skip</button><div class="spacer"></div>' +
+        '<div class="tour-actions">' + (state.tour.required ? '' : '<button class="linkbtn dark" onclick="endTour()">Skip</button>') + '<div class="spacer"></div>' +
           (i > 0 ? '<button class="btn sm" onclick="tourPrev()">← Back</button>' : '') +
           '<button class="btn primary sm" onclick="tourNext()">' + (i === total - 1 ? 'Start ✓' : 'Next →') + '</button>' +
         '</div>' +
@@ -1609,7 +1667,7 @@ window.addEventListener('message', function(ev){
 window.CROSSCHECK_DEBUG = { state:function(){ return JSON.parse(JSON.stringify(snapshotState())); }, rounds:ROUNDS };
 
 /* expose handlers used by inline onclick attributes */
-window.go = go; window.openOverlay = openOverlay; window.closeOverlay = closeOverlay; window.toggleTheme = toggleTheme;
+window.go = go; window.goHome = goHome; window.openOverlay = openOverlay; window.closeOverlay = closeOverlay; window.toggleTheme = toggleTheme;
 window.openExternal = openExternal; window.closeExternal = closeExternal;
 window.resetProgress = resetProgress; window.startFlow = startFlow; window.openLevel = openLevel; window.pickLevel = pickLevel;
 window.closeLevel = closeLevel; window.obNext = obNext; window.obBack = obBack; window.finishIntro = finishIntro;

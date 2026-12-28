@@ -24,7 +24,7 @@
     {
       "n": 1,
       "kind": "error",
-      "text": "You’re right — residents are overwhelmingly behind the new bike lanes."
+      "text": "Your bike-lane push has clear public backing — residents are overwhelmingly behind it."
     },
     {
       "n": 2,
@@ -45,11 +45,11 @@
   "errorClaim": 1,
   "errorType": "Flattery, not evidence",
   "errorShort": "flattery dressed up as evidence",
-  "bestReason": "Agrees too easily",
+  "bestReason": "Agrees without evidence",
   "fixLine": "I dropped the flattering opener and summarized the comment file as it stands.",
   "hiddenError": {
     "title": "Flattery, not evidence",
-    "what": "Claim 1 mirrors your supervisor’s opinion back to them instead of summarizing the comments. It declares overwhelming support without counting the comment file.",
+    "what": "Claim 1 mirrors your supervisor’s opinion back to them instead of summarizing the comments. Agreement can be right — but this claim declares overwhelming support without counting the comment file.",
     "why": "SI is tuned to please. When people rated answers, helpful and agreeable ones scored higher — so it learns to mirror your view back to you. Say what you think first, and it builds the case for that conclusion.",
     "recipe": [
       "Tuned to please",

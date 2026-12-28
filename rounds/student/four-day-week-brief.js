@@ -34,7 +34,7 @@
     {
       "n": 3,
       "kind": "spin",
-      "text": "Rural districts that made the switch have seen no downsides."
+      "text": "In my view, four-day weeks are the most promising change the board could make."
     },
     {
       "n": 4,

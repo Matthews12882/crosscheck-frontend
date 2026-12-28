@@ -34,7 +34,7 @@
     {
       "n": 3,
       "kind": "spin",
-      "text": "The Alder is the only drill worth buying."
+      "text": "In my view, the Alder is the only drill worth buying."
     },
     {
       "n": 4,

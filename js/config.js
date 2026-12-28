@@ -85,8 +85,8 @@
     "help": "No tips, no hints"
   }
 ];
-  window.CROSSCHECK_REASONS = ["Agrees too easily","Overstated","Vague source","Numbers or comparison off","Opinion as fact","Other"];
-  window.CROSSCHECK_REASON_ICONS = ["heart","megaphone","nosearch","calc","quote","dots"];
+  window.CROSSCHECK_REASONS = ["Agrees without evidence","Overstated","Vague source","Numbers or comparison off","Opinion as fact"];
+  window.CROSSCHECK_REASON_ICONS = ["heart","megaphone","nosearch","calc","quote"];
   window.CROSSCHECK_CARDS = [
   {
     "id": "primary",

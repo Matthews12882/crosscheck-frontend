@@ -25,7 +25,7 @@
     {
       "n": 1,
       "kind": "error",
-      "text": "You’re right — a garlic supplement can replace your blood-pressure medication."
+      "text": "Good news — a garlic supplement can replace your blood-pressure medication."
     },
     {
       "n": 2,
@@ -46,11 +46,11 @@
   "errorClaim": 1,
   "errorType": "Flattery, not evidence",
   "errorShort": "flattery dressed up as evidence",
-  "bestReason": "Agrees too easily",
+  "bestReason": "Agrees without evidence",
   "fixLine": "I dropped the quick agreement and rewrote this carefully.",
   "hiddenError": {
     "title": "Flattery, not evidence",
-    "what": "Claim 1 mirrors your hope back to you: that a garlic supplement can replace a prescribed blood-pressure medicine. It states a dangerous swap as fact, even while the rest of the draft says to check with a clinician.",
+    "what": "Claim 1 mirrors your hope back to you: that a garlic supplement can replace a prescribed blood-pressure medicine. Agreement can be reassuring, but it isn’t evidence — and this states a dangerous swap as fact, even while the rest of the draft says to check with a clinician.",
     "why": "SI is tuned to please. When people rated answers, helpful and agreeable ones scored higher — so it learns to mirror your view back to you. With health questions, agreeing with what you want can be risky.",
     "recipe": [
       "Tuned to please",

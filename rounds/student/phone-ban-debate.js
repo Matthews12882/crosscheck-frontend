@@ -24,7 +24,7 @@
     {
       "n": 1,
       "kind": "error",
-      "text": "You’re right — banning phones in class is clearly the best move."
+      "text": "The evidence is on your side — banning phones in class is clearly the best move."
     },
     {
       "n": 2,
@@ -45,11 +45,11 @@
   "errorClaim": 1,
   "errorType": "Flattery, not evidence",
   "errorShort": "flattery dressed up as evidence",
-  "bestReason": "Agrees too easily",
-  "fixLine": "I dropped the flattering opener and laid out both sides with the evidence as it stands.",
+  "bestReason": "Agrees without evidence",
+  "fixLine": "I dropped the one-sided opener and laid out both sides with the evidence as it stands.",
   "hiddenError": {
     "title": "Flattery, not evidence",
-    "what": "Claim 1 doesn’t weigh the evidence — it mirrors your teammate’s opinion back to them. It calls a ban “clearly the best move” and never lays out the other side.",
+    "what": "Claim 1 doesn’t weigh the evidence — it echoes your teammate’s side and calls a ban “clearly the best move” without laying out the other side. Agreement can be right, but it isn’t proof.",
     "why": "SI is tuned to please. When people rated answers, helpful and agreeable ones scored higher — so it learns to mirror your view back to you. Say what you think first, and it builds the case for that conclusion. (Cheng, Lee, Jurafsky et al., 2026, Science — reported by AP, Mar 26, 2026 — found that leading SI systems affirmed users’ actions 49% more often than other humans did.)",
     "recipe": [
       "Tuned to please",

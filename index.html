@@ -75,7 +75,7 @@
 
 <header class="topbar">
   <div class="container tbar">
-    <button class="brand" onclick="go('landing')" title="Back to title screen">
+    <button class="brand" onclick="goHome()" title="CrossCheck home">
       <span class="logo" id="brand-logo" aria-hidden="true"></span>
       <span><span class="bt">CrossCheck</span><small>SI supervision game</small></span>
     </button>
@@ -86,7 +86,7 @@
       <button class="tlink" onclick="openOverlay('privacy')">Privacy</button>
     </nav>
     <div class="tright">
-      <button class="tlink levelbtn" id="level-btn" onclick="openLevel('topbar')" hidden></button>
+      <button class="tlink levelbtn" id="level-btn" onclick="openLevel()" hidden></button>
       <button class="tlink themebtn" id="theme-btn" onclick="toggleTheme()"></button>
       <div class="devwrap">
         <div class="devstack">
@@ -113,6 +113,7 @@
       </div>
     </div>
   </div>
+  <div class="gamebar" id="gamebar" hidden><div class="container gbar" id="gamebar-inner"></div></div>
 </header>
 
 <main id="app" class="container"></main>

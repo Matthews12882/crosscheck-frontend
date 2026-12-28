@@ -34,7 +34,7 @@
     {
       "n": 3,
       "kind": "spin",
-      "text": "Every city that added night buses saw traffic drop within a year."
+      "text": "In my view, night buses are the strongest investment the city could make."
     },
     {
       "n": 4,
