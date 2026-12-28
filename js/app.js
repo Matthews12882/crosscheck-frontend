@@ -19,6 +19,7 @@ var STORAGE_KEY = 'crosscheck-frontend-v1';
 var LEGACY_STORAGE_KEYS = ['supervisor-frontend-v1'];
 var MAX_XP = ROUNDS.length * 150;
 var IS_PREVIEW_FRAME = /#mobile-preview$/.test(location.hash || '');
+var SOURCE_LINK = { id:'github', url:'https://github.com/Matthews12882/crosscheck-frontend', label:'CrossCheck source code on GitHub', domain:'github.com' };
 
 /* ---------- helpers ---------- */
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -265,8 +266,8 @@ function openOverlay(name){ state.overlay = name; state.extLink = null; state.de
 function closeOverlay(){ state.overlay = null; state.extLink = null; render(); }
 function purposeById(id){ for(var i=0;i<PURPOSE.length;i++){ if(PURPOSE[i].id === id) return PURPOSE[i]; } return null; }
 function openExternal(id){
-  var s = purposeById(id); if(!s) return;
-  state.extLink = { id:id, url:s.url, label:s.source, domain:s.domain };
+  var s = id === SOURCE_LINK.id ? SOURCE_LINK : purposeById(id); if(!s) return;
+  state.extLink = { id:id, url:s.url, label:s.label || s.source, domain:s.domain };
   state.devOpen = false; render();
 }
 function closeExternal(){ state.extLink = null; render(); }
@@ -864,7 +865,7 @@ function viewLanding(){
   '</section>' +
 
   '<footer class="foot">' +
-    '<span><button class="linkbtn" onclick="openOverlay(\'why\')">Why CrossCheck</button> · <button class="linkbtn" onclick="openOverlay(\'privacy\')">Privacy</button> · <button class="linkbtn" onclick="openOverlay(\'how\')">About this prototype</button></span>' +
+    '<span><button class="linkbtn" onclick="openOverlay(\'why\')">Why CrossCheck</button> · <button class="linkbtn" onclick="openOverlay(\'privacy\')">Privacy</button> · <button class="linkbtn" onclick="openOverlay(\'how\')">About this prototype</button> · <a class="linkbtn" href="' + esc(SOURCE_LINK.url) + '" target="_blank" rel="noopener noreferrer" onclick="event.preventDefault();openExternal(\'' + SOURCE_LINK.id + '\')">Source Code - GitHub</a></span>' +
     '<p class="foot-disclaimer">Educational simulation only. All drafts, studies, statistics, names, and scenarios inside the rounds are made up for practice — not real facts, sources, or advice.</p>' +
   '</footer>';
 }
